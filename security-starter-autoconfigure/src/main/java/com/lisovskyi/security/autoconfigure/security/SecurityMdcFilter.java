@@ -10,17 +10,20 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
+/**
+ * Puts {@code userId} and {@code clientIp} into the logging MDC for the duration of a request.
+ *
+ * <p>{@code clientIp} is {@link HttpServletRequest#getRemoteAddr()} and nothing else. The
+ * {@code X-Forwarded-For} header is written by the client, so reading it here would let anyone
+ * forge the address (and inject text) into the audit log. Behind a reverse proxy, set
+ * {@code server.forward-headers-strategy=native} in the application: the container then trusts
+ * the header only from configured proxies and exposes the real client address through
+ * {@code getRemoteAddr()}, which is what this filter reads.
+ */
 public class SecurityMdcFilter extends OncePerRequestFilter {
 
     private static final String USER_ID_MDC_KEY = "userId";
     private static final String CLIENT_IP_MDC_KEY = "clientIp";
-
-    /**
-     * Header set by reverse proxies (nginx, AWS ALB, etc.) with the
-     * real client IP. May contain a comma-separated chain of IPs when
-     * requests pass through multiple proxies; only the first is used.
-     */
-    private static final String X_FORWARDED_FOR = "X-Forwarded-For";
 
     @Override
     protected void doFilterInternal(
@@ -30,25 +33,11 @@ public class SecurityMdcFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         try {
             SecurityUtils.getCurrentUserId().ifPresent(id -> MDC.put(USER_ID_MDC_KEY, id.toString()));
-            MDC.put(CLIENT_IP_MDC_KEY, extractClientIp(request));
+            MDC.put(CLIENT_IP_MDC_KEY, request.getRemoteAddr());
             filterChain.doFilter(request, response);
         } finally {
             MDC.remove(USER_ID_MDC_KEY);
             MDC.remove(CLIENT_IP_MDC_KEY);
         }
-    }
-
-    /**
-     * Resolves the real client IP address. When the application runs behind
-     * a reverse proxy (nginx, load balancer), the actual IP is stored in the
-     * {@code X-Forwarded-For} header, not in {@code request.getRemoteAddr()}.
-     */
-    private String extractClientIp(@NonNull final HttpServletRequest request) {
-        final String xff = request.getHeader(X_FORWARDED_FOR);
-        if (xff != null && !xff.isBlank()) {
-            // X-Forwarded-For may be a comma-separated list: "client, proxy1, proxy2"
-            return xff.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }
