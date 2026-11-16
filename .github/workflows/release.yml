@@ -78,12 +78,20 @@ jobs:
           SIGNING_IN_MEMORY_KEY_PASSWORD: ${{ secrets.SIGNING_IN_MEMORY_KEY_PASSWORD }}
         run: |
           missing=0
-          for name in MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD SIGNING_IN_MEMORY_KEY SIGNING_IN_MEMORY_KEY_PASSWORD; do
+          for name in MAVEN_CENTRAL_USERNAME MAVEN_CENTRAL_PASSWORD SIGNING_IN_MEMORY_KEY; do
             if [ -z "${!name}" ]; then
               echo "::error::Secret ${name} is not set in the maven-central environment"
               missing=1
             fi
           done
+
+          # GitHub cannot store an empty secret, so a key without a passphrase simply has no value
+          # here. That is legitimate, so only warn: a protected key fails at signing, before any
+          # upload happens.
+          if [ -z "${SIGNING_IN_MEMORY_KEY_PASSWORD}" ]; then
+            echo "::warning::SIGNING_IN_MEMORY_KEY_PASSWORD is empty - signing will fail unless the key has no passphrase"
+          fi
+
           exit "${missing}"
 
       # By default the artifacts are uploaded and validated, and the release itself is confirmed by

@@ -461,7 +461,7 @@ Releases go to Maven Central from GitHub Actions ([`release.yml`](.github/workfl
    | `MAVEN_CENTRAL_USERNAME` | the Central Portal token's username |
    | `MAVEN_CENTRAL_PASSWORD` | the Central Portal token's password |
    | `SIGNING_IN_MEMORY_KEY` | the armored private key from above |
-   | `SIGNING_IN_MEMORY_KEY_PASSWORD` | the key's passphrase (empty if it has none) |
+   | `SIGNING_IN_MEMORY_KEY_PASSWORD` | the key's passphrase (leave it unset only if the key has none; GitHub cannot store an empty secret) |
 
 ### Making a release
 
