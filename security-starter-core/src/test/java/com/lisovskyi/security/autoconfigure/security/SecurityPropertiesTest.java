@@ -98,6 +98,16 @@ class SecurityPropertiesTest {
     }
 
     @Test
+    void rolesFromClaimsIsOffByDefaultSoExistingServicesBehaveAsBefore() {
+        assertThat(bind(Map.of()).rolesFromClaims()).isFalse();
+    }
+
+    @Test
+    void rolesFromClaimsCanBeSwitchedOn() {
+        assertThat(bind(Map.of("app.security.roles-from-claims", "true")).rolesFromClaims()).isTrue();
+    }
+
+    @Test
     void argonDefaultsAreAppliedWhenNothingIsConfigured() {
         SecurityProperties.ArgonProperties argon = bind(Map.of()).argon();
 
@@ -120,7 +130,7 @@ class SecurityPropertiesTest {
     @Test
     void rejectsNonPositiveArgonValues() {
         SecurityProperties properties = new SecurityProperties(
-                List.of("*"), List.of("GET"), List.of("*"), List.of(), true, false,
+                List.of("*"), List.of("GET"), List.of("*"), List.of(), true, false, false,
                 new SecurityProperties.ArgonProperties(16, 32, 1, 0, -1));
 
         Set<ConstraintViolation<SecurityProperties>> violations = VALIDATOR.validate(properties);

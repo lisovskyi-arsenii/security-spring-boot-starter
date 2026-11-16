@@ -26,6 +26,14 @@ public record SecurityProperties(
 
         @DefaultValue("false") boolean allowCredentials,
 
+        /**
+         * Also derive Spring Security authorities from the JWT's {@code roles} claim
+         * ({@code ROLE_<role>}), in addition to whatever {@code UserByIdDetailsService} returned.
+         * Off by default. For a service whose principal is built from the user id alone (no user
+         * table to read a role from), this is the only way {@code hasRole(...)} can ever match.
+         */
+        @DefaultValue("false") boolean rolesFromClaims,
+
         @DefaultValue @Valid ArgonProperties argon
 ) {
     private static final List<String> DEFAULT_PUBLIC_PATHS = List.of(

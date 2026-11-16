@@ -219,6 +219,7 @@ app:
     allowed-headers:
       - "*"
     allow-credentials: false               # default: false
+    roles-from-claims: false               # default: false — also grant ROLE_<role> for each entry of the JWT's `roles` claim (see below)
     include-default-public-paths: true     # default: true — includes /auth/**, /error/**, /swagger-ui/**, /v3/api-docs/**
     public-paths:                          # additional public paths (merged with defaults when include-default-public-paths=true)
       - "/actuator/health"
@@ -367,6 +368,28 @@ public SecurityFilterChainCustomizer myCustomizer() {
 
 ---
 
+## Roles from the JWT claim (`app.security.roles-from-claims`)
+
+By default the authorities of an authenticated request come from the principal your
+`UserByIdDetailsService` returns (`SecurityPrincipal.getRole()`). That is fine when that service can
+look the user up and read a role. A service that has no user table — its principal is built from the
+user id alone — has nothing to put there, so `@PreAuthorize("hasRole('OWNER')")` could never match.
+
+Set `app.security.roles-from-claims: true` and `JwtAuthFilter` additionally grants `ROLE_<role>` for
+every entry of the token's `roles` claim, on top of the principal's own authorities:
+
+```yaml
+app:
+  security:
+    roles-from-claims: true
+```
+
+- `["OWNER", "ADMIN"]` becomes `ROLE_OWNER`, `ROLE_ADMIN`; a value that already starts with `ROLE_` is kept as is.
+- A missing claim, a claim that is not a list, and blank/null entries grant nothing (they never fail the request).
+- Off by default, so existing services behave exactly as before.
+
+---
+
 ## Migration to 2.0
 
 Version 2.0.0 contains breaking changes:
@@ -387,7 +410,7 @@ Version 2.0.0 contains breaking changes:
 
 ## Known Limitations
 
-- **`InMemoryJwtBlacklistService` is not distributed** — it stores revoked tokens in a local JVM heap. In a multi-instance deployment, a token revoked on instance A is still accepted on instance B. Always provision Redis in production microservice environments (a `StringRedisTemplate` bean is all that is required for the Redis implementation to activate automatically).
+- **`InMemoryJwtBlacklistService` is not distributed** — it stores revoked tokens in a local JVM heap, capped at 100,000 entries (oldest evicted first under pressure). In a multi-instance deployment, a token revoked on instance A is still accepted on instance B. Always provision Redis in production microservice environments (a `StringRedisTemplate` bean is all that is required for the Redis implementation to activate automatically).
 - **JWT keys must be Base64-encoded RSA keys** — `private-key` is a Base64 PKCS#8 key, `public-key` a Base64 X.509 key (RSA, at least 2048 bits). PEM headers are not accepted. A malformed key fails startup with `Cannot load JWT private key` / `Cannot load JWT public key`.
 - **Existing bcrypt hashes are not compatible** — passwords are now hashed with Argon2id, and the `app.security.bcrypt-strength` property was removed (Spring Boot ignores unknown keys silently). Users whose passwords were stored as bcrypt cannot log in with this encoder; define your own `PasswordEncoder` bean (for example a `DelegatingPasswordEncoder`) to migrate them gradually.
 - **Access and refresh cookies are always `HttpOnly`** — it is not configurable, so a configuration mistake cannot expose the tokens to scripts. `app.cookie.http-only` no longer exists and is ignored if set.

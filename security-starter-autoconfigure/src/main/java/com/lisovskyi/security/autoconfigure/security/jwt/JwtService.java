@@ -91,14 +91,8 @@ public class JwtService {
             this.nimbusJwtDecoder = buildJwksDecoder(jwtProperties.jwksUri(), jwtProperties.issuer());
 
         } else {
-            this.isIssuer = false;
-            this.privateKey = null;
-            this.publicKey = null;
-            this.previousPublicKey = null;
-            this.keyId = null;
-            this.previousKeyId = null;
-            this.jwtParser = null;
-            this.nimbusJwtDecoder = null;
+            // unreachable: validateConfiguration() above already guarantees exactly one key source
+            throw new IllegalStateException("Unreachable: validateConfiguration() invariant violated");
         }
     }
 

@@ -16,13 +16,14 @@ class DefaultSecurityAutoConfigurationPasswordEncoderTest {
 
     private static PasswordEncoder passwordEncoderFor(SecurityProperties.ArgonProperties argon) {
         SecurityProperties properties = new SecurityProperties(
-                List.of("*"), List.of("GET"), List.of("*"), List.of(), true, false, argon);
+                List.of("*"), List.of("GET"), List.of("*"), List.of(), true, false, false, argon);
         DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
 
         return new DefaultSecurityAutoConfiguration(
                 properties,
                 beanFactory.getBeanProvider(JwtAuthFilter.class),
                 beanFactory.getBeanProvider(CsrfCookieFilter.class),
+                beanFactory.getBeanProvider(SecurityMdcFilter.class),
                 null,
                 List.of(),
                 TestProperties.cookie()

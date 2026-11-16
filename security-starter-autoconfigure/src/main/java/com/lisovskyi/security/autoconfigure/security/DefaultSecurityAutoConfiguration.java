@@ -50,6 +50,7 @@ public class DefaultSecurityAutoConfiguration {
     private final SecurityProperties securityProperties;
     private final JwtAuthFilter jwtAuthFilter;
     private final CsrfCookieFilter csrfCookieFilter;
+    private final SecurityMdcFilter securityMdcFilter;
     private final List<SecurityFilterChainCustomizer> chainCustomizers;
 
     private final HandlerExceptionResolver handlerExceptionResolver;
@@ -59,12 +60,14 @@ public class DefaultSecurityAutoConfiguration {
             final SecurityProperties securityProperties,
             final ObjectProvider<JwtAuthFilter> jwtAuthFilterProvider,
             final ObjectProvider<CsrfCookieFilter> csrfCookieFilterProvider,
+            final ObjectProvider<SecurityMdcFilter> securityMdcFilterProvider,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver,
             final List<SecurityFilterChainCustomizer> chainCustomizers,
             final CookieProperties cookieProperties) {
         this.securityProperties = securityProperties;
         this.jwtAuthFilter = jwtAuthFilterProvider.getIfAvailable();
         this.csrfCookieFilter = csrfCookieFilterProvider.getIfAvailable();
+        this.securityMdcFilter = securityMdcFilterProvider.getIfAvailable();
         this.handlerExceptionResolver = handlerExceptionResolver;
         this.chainCustomizers = chainCustomizers != null ? chainCustomizers : List.of();
         this.cookieProperties = cookieProperties;
@@ -119,10 +122,13 @@ public class DefaultSecurityAutoConfiguration {
                     jwtAuthFilter,
                     UsernamePasswordAuthenticationFilter.class
             );
-            http.addFilterAfter(
-                    new SecurityMdcFilter(),
-                    JwtAuthFilter.class
-            );
+            // Positioned relative to JwtAuthFilter, so it only makes sense when that one is in the chain.
+            if (securityMdcFilter != null) {
+                http.addFilterAfter(
+                        securityMdcFilter,
+                        JwtAuthFilter.class
+                );
+            }
         }
 
         if (csrfCookieFilter != null) {

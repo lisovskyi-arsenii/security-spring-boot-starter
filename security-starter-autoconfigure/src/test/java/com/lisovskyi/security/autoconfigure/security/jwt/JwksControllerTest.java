@@ -38,7 +38,7 @@ class JwksControllerTest {
     void publishesTheCurrentPublicKeyUnderItsKeyId() {
         JwtService service = new JwtService(TestProperties.jwt(Map.of("app.jwt.private-key", currentKey)));
 
-        Collection<Jwk<?>> keys = keysOf(new JwksController(service).jwks());
+        Collection<Jwk<?>> keys = keysOf(new JwksController(service).jwks().getBody());
 
         assertThat(keys).hasSize(1);
         Jwk<?> jwk = keys.iterator().next();
@@ -50,7 +50,7 @@ class JwksControllerTest {
     void neverExposesPrivateKeyMaterial() {
         JwtService service = new JwtService(TestProperties.jwt(Map.of("app.jwt.private-key", currentKey)));
 
-        Jwk<?> jwk = keysOf(new JwksController(service).jwks()).iterator().next();
+        Jwk<?> jwk = keysOf(new JwksController(service).jwks().getBody()).iterator().next();
 
         // RFC 7518: d, p, q, dp, dq and qi are the private RSA parameters
         assertThat(jwk.keySet()).doesNotContain("d", "p", "q", "dp", "dq", "qi");
@@ -62,7 +62,7 @@ class JwksControllerTest {
                 "app.jwt.private-key", currentKey,
                 "app.jwt.previous-private-key", previousKey)));
 
-        Collection<Jwk<?>> keys = keysOf(new JwksController(service).jwks());
+        Collection<Jwk<?>> keys = keysOf(new JwksController(service).jwks().getBody());
 
         assertThat(keys).extracting(Jwk::getId)
                 .containsExactlyInAnyOrder(service.getKeyId(), service.getPreviousKeyId());

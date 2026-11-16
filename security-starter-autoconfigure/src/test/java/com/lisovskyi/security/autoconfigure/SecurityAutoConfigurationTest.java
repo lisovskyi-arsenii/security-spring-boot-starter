@@ -1,10 +1,12 @@
 package com.lisovskyi.security.autoconfigure;
 
 import com.lisovskyi.security.autoconfigure.cookie.CsrfCookieFilter;
+import com.lisovskyi.security.autoconfigure.security.SecurityMdcFilter;
 import com.lisovskyi.security.autoconfigure.security.UserByIdDetailsService;
 import com.lisovskyi.security.autoconfigure.security.jwt.InMemoryJwtBlacklistService;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwtAuthFilter;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwksController;
+import com.lisovskyi.security.autoconfigure.security.jwt.JwtBlacklistAutoConfiguration;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwtBlacklistService;
 import com.lisovskyi.security.autoconfigure.security.jwt.RedisJwtBlacklistService;
 import org.junit.jupiter.api.BeforeAll;
@@ -46,7 +48,7 @@ class SecurityAutoConfigurationTest {
 
     private WebApplicationContextRunner runnerWithoutUserService() {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class, JwtBlacklistAutoConfiguration.class))
                 .withBean("handlerExceptionResolver", HandlerExceptionResolver.class,
                         () -> (request, response, handler, ex) -> null);
     }
@@ -180,7 +182,7 @@ class SecurityAutoConfigurationTest {
                     List<Class<?>> filterTypes = enabledForTheContainer.stream()
                             .<Class<?>>map(registration -> registration.getFilter().getClass())
                             .toList();
-                    assertThat(filterTypes).doesNotContain(JwtAuthFilter.class, CsrfCookieFilter.class);
+                    assertThat(filterTypes).doesNotContain(JwtAuthFilter.class, CsrfCookieFilter.class, SecurityMdcFilter.class);
                 });
     }
 

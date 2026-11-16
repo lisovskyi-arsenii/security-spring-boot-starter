@@ -1,6 +1,7 @@
 package com.lisovskyi.security.autoconfigure.security;
 
 import com.lisovskyi.security.autoconfigure.SecurityAutoConfiguration;
+import com.lisovskyi.security.autoconfigure.security.jwt.JwtBlacklistAutoConfiguration;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwtBlacklistService;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwtService;
 import jakarta.servlet.Filter;
@@ -112,7 +113,7 @@ class SecurityFilterChainTest {
 
     private WebApplicationContextRunner runner(String... extraProperties) {
         return new WebApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class, JwtBlacklistAutoConfiguration.class))
                 .withUserConfiguration(WebConfig.class)
                 .withPropertyValues("app.jwt.private-key=" + privateKey, "app.jwt.issuer=chain-test")
                 .withPropertyValues(extraProperties);
