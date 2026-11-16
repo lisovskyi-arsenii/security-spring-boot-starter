@@ -5,6 +5,7 @@
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-BOM--managed-brightgreen?logo=springsecurity)
 ![Version](https://img.shields.io/badge/version-2.0.0-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
+[![CI](https://github.com/lisovskyi-arsenii/security-spring-boot-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/lisovskyi-arsenii/security-spring-boot-starter/actions/workflows/ci.yml)
 
 A production-grade Spring Boot security auto-configuration library. It ships stateless JWT authentication, CSRF protection, CORS configuration, cookie management, and a JWT token blacklist — all wired automatically, fully overridable, and split into a clean two-module architecture.
 
@@ -71,17 +72,18 @@ lisovskyi-security-starter/
 ├── security-starter-core/                              # Public API module
 │   └── src/main/java/com/lisovskyi/security/autoconfigure/
 │       ├── cookie/
-│       │   └── CookieProperties.java                  # app.cookie.* configuration
+│       │   └── CookieProperties.java                  # app.cookie.* configuration (record)
 │       └── security/
 │           ├── SecurityPrincipal.java                 # Interface: UserDetails + getId() + getRole()
-│           ├── SecurityProperties.java                # app.security.* configuration (CORS, public paths)
+│           ├── SecurityProperties.java                # app.security.* configuration (CORS, public paths, Argon2id)
 │           ├── SecurityFilterChainCustomizer.java     # Hook to extend the default SecurityFilterChain
-│           ├── SecurityUtils.java                     # Static helpers: getCurrentPrincipal(), getCurrentUserId()
-│           ├── UserByIdDetailsService.java            # Interface: loadUserById(String userId)
+│           ├── SecurityUtils.java                     # Static helpers: getCurrentPrincipal(), getCurrentUserId(), getCurrentClaim()
+│           ├── UserByIdDetailsService.java            # Interface: loadUserById(Long userId)
 │           ├── annotation/
 │           │   └── CurrentUser.java                   # Parameter annotation for @AuthenticationPrincipal
 │           └── jwt/
-│               ├── JwtProperties.java                 # app.jwt.* configuration (key, expiry, issuer)
+│               ├── JwtProperties.java                 # app.jwt.* configuration (keys, expiry, issuer)
+│               ├── JwtAuthenticationDetails.java      # Request details + every claim of the verified JWT
 │               └── JwtBlacklistService.java           # Blacklist interface with SHA-256 hash helper
 │
 ├── security-starter-autoconfigure/                    # Implementation module
@@ -91,15 +93,20 @@ lisovskyi-security-starter/
 │       │   ├── CookieService.java                     # Sets/clears access and refresh token cookies
 │       │   └── CsrfCookieFilter.java                  # Refreshes CSRF cookie on each response
 │       └── security/
-│           ├── DefaultSecurityAutoConfiguration.java  # SecurityFilterChain, CORS, PasswordEncoder, AuthManager
-│           ├── SecurityMdcFilter.java                 # Adds userId to MDC after JWT authentication
+│           ├── DefaultSecurityAutoConfiguration.java  # SecurityFilterChain, CORS, PasswordEncoder (Argon2id), AuthManager
+│           ├── SecurityMdcFilter.java                 # Adds userId and clientIp to the logging MDC
+│           ├── SpaCsrfTokenRequestHandler.java        # CSRF token handling for single-page apps
 │           └── jwt/
-│               ├── JwtService.java                    # Token generation and validation (JJWT)
+│               ├── JwtService.java                    # Token generation and validation (JJWT, JWKS via Nimbus)
+│               ├── ParsedJwt.java                     # A verified token: subject, claims, expiry
 │               ├── JwtAuthFilter.java                 # OncePerRequestFilter — header + cookie extraction
+│               ├── JwksController.java                # /.well-known/jwks.json (only when a private key is configured)
+│               ├── OpaqueTokenService.java            # Random refresh tokens and their SHA-256 hashes
 │               ├── InMemoryJwtBlacklistService.java   # Caffeine-backed blacklist (single-node)
-│               └── RedisJwtBlacklistService.java      # Redis-backed blacklist (distributed)
+│               └── RedisJwtBlacklistService.java      # Redis-backed blacklist (distributed, optional)
 │
-├── build.gradle.kts                                   # Root build — aggregates submodules
+├── .github/workflows/ci.yml                           # Tests on JDK 17, 21 and 25
+├── build.gradle.kts                                   # Root build — aggregates submodules, Java 17 target, JaCoCo
 └── settings.gradle.kts                                # Includes security-starter-core and security-starter-autoconfigure
 ```
 
@@ -360,6 +367,24 @@ public SecurityFilterChainCustomizer myCustomizer() {
 
 ---
 
+## Migration to 2.0
+
+Version 2.0.0 contains breaking changes:
+
+| Change | What to do |
+|---|---|
+| `SecurityProperties`, `CookieProperties` and `JwtProperties` are records | Replace `getFoo()` / `isFoo()` with `foo()`; the setters are gone. Configuration keys are unchanged. |
+| Default `PasswordEncoder` is Argon2id (was bcrypt) | Existing bcrypt hashes no longer match. Migrate with a `DelegatingPasswordEncoder` bean, or re-hash on next login. Tune with `app.security.argon.*`. |
+| `app.security.bcrypt-strength` removed | Delete it; Spring Boot ignores unknown keys silently. |
+| `app.cookie.http-only` removed | The token cookies are always `HttpOnly`. |
+| Redis is no longer a transitive dependency | Add `spring-boot-starter-data-redis` yourself to keep the Redis-backed blacklist. |
+| Issuer is enforced in `jwks-uri` mode too | Set `app.jwt.issuer` to the identity provider's issuer. |
+| `UserByIdDetailsService` is mandatory | The application fails at startup without a bean implementing it. |
+| `allow-credentials: true` with `allowed-origins: ["*"]` is rejected | List the exact origins (patterns such as `https://*.example.com` are allowed). |
+| Java baseline is 17 | Consumers on JDK 17 or later can use the starter. |
+
+---
+
 ## Known Limitations
 
 - **`InMemoryJwtBlacklistService` is not distributed** — it stores revoked tokens in a local JVM heap. In a multi-instance deployment, a token revoked on instance A is still accepted on instance B. Always provision Redis in production microservice environments (a `StringRedisTemplate` bean is all that is required for the Redis implementation to activate automatically).
@@ -379,8 +404,18 @@ public SecurityFilterChainCustomizer myCustomizer() {
 ## Testing
 
 ```bash
-./gradlew test
+./gradlew build
 ```
+
+- The Redis blacklist tests run against a real Redis started with Testcontainers, so **Docker must be running**. Without Docker those tests are skipped, not failed.
+- The build targets Java 17 bytecode and compiles with JDK 25. To run the tests on another JDK:
+
+  ```bash
+  ./gradlew test -PtestJavaVersion=17      # or 21, 25
+  ```
+
+  The JDK has to be installed where Gradle can find it (or listed in `org.gradle.java.installations.paths`). CI runs the whole suite on JDK 17, 21 and 25.
+- A JaCoCo report is written after every test run to `build/reports/jacoco/test/html/index.html` in each module. `./gradlew build` fails if a module drops below **80% line coverage**.
 
 ---
 
@@ -391,7 +426,7 @@ Contributions are welcome!
 1. Fork the repository and create your feature branch from `main`.
 2. Make sure the project builds and tests pass: `./gradlew build`.
 3. For security-related changes, include a brief threat-model justification in the PR description.
-4. Keep code style consistent with the existing conventions (plain Java getters/setters, `@ConditionalOnMissingBean` for all beans).
+4. Keep code style consistent with the existing conventions (records with `@DefaultValue` for configuration properties, `@ConditionalOnMissingBean` for beans the application may replace).
 5. Open a pull request describing what you changed and why.
 
 ---
