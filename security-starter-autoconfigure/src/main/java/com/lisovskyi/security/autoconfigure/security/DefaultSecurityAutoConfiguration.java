@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -80,7 +81,7 @@ public class DefaultSecurityAutoConfiguration {
                         .csrfTokenRepository(nonDeletingCsrfTokenRepository())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                 )
-                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exc -> exc
                         .authenticationEntryPoint((request, response, authException) ->
@@ -187,7 +188,7 @@ public class DefaultSecurityAutoConfiguration {
     @ConditionalOnMissingBean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration corsConfiguration = new CorsConfiguration();
-        corsConfiguration.setAllowedOrigins(securityProperties.allowedOrigins());
+        corsConfiguration.setAllowedOriginPatterns(securityProperties.allowedOrigins());
         corsConfiguration.setAllowedMethods(securityProperties.allowedMethods());
         corsConfiguration.setAllowedHeaders(securityProperties.allowedHeaders());
         corsConfiguration.setAllowCredentials(securityProperties.allowCredentials());
