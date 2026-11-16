@@ -81,6 +81,10 @@ public class DefaultSecurityAutoConfiguration {
                 )
                 .csrf(csrf -> csrf
                         .ignoringRequestMatchers(securityProperties.publicPaths().toArray(String[]::new))
+                        .ignoringRequestMatchers(request -> {
+                            String header = request.getHeader("Authorization");
+                            return header != null && header.startsWith("Bearer ");
+                        })
                         .csrfTokenRepository(nonDeletingCsrfTokenRepository())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                 )
