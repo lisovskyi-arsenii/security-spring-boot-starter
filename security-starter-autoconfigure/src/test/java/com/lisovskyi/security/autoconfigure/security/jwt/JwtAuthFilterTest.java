@@ -228,7 +228,7 @@ class JwtAuthFilterTest {
     // ---- authentication failures ------------------------------------------------
 
     @Test
-    void blacklistedToken_isHandedToTheResolverAndTheChainDoesNotRun() throws Exception {
+    void blacklistedToken_isIgnoredSoPublicPathsKeepWorking() throws Exception {
         String token = validToken();
         blacklist.addToBlacklist(token, System.currentTimeMillis() + 60_000);
         request.addHeader("Authorization", "Bearer " + token);
@@ -236,8 +236,10 @@ class JwtAuthFilterTest {
 
         filter().doFilter(request, response, (req, res) -> called[0] = true);
 
-        assertThat(called[0]).isFalse();
-        assertThat(resolved).hasSize(1);
+        // Not authenticated, but not an error either: whether the endpoint needs a login is
+        // decided later by the authorization rules (401 on protected paths).
+        assertThat(called[0]).isTrue();
+        assertThat(resolved).isEmpty();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 

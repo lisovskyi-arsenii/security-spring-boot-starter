@@ -8,7 +8,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -55,9 +54,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     ) throws ServletException, IOException {
         try {
             authenticate(request);
-        } catch (Exception ex) {
+        } catch (Exception e) {
             SecurityContextHolder.clearContext();
-            handleAuthenticationFailure(request, response, ex);
+            handleAuthenticationFailure(request, response, e);
             return;
         }
 
@@ -86,7 +85,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         ParsedJwt parsedJwt = parsedOpt.get();
 
         if (jwtBlacklistService.isBlacklisted(parsedJwt.rawToken())) {
-            throw new CredentialsExpiredException("JWT is blacklisted");
+            // A revoked token is simply not an authentication: public paths keep working and
+            // protected ones answer 401. Debug level, because a stale cookie or a replayed token
+            // would otherwise fill the log with one warning per request.
+            logger.debug("Ignoring a blacklisted JWT");
+            return;
         }
 
         if (parsedJwt.subject() != null && SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -97,18 +100,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private void handleAuthenticationFailure(
             @NonNull final HttpServletRequest request,
             @NonNull final HttpServletResponse response,
-            @NonNull final Exception ex
+            @NonNull final Exception e
     ) throws ServletException {
-        ModelAndView handled = exceptionResolver.resolveException(request, response, null, ex);
+        ModelAndView handled = exceptionResolver.resolveException(request, response, null, e);
         if (handled != null) {
             return;
         }
         // No resolver claimed it. Surface the failure so the container answers with an error
         // instead of leaving an untouched, empty 200 response behind.
-        if (ex instanceof RuntimeException runtimeException) {
+        if (e instanceof RuntimeException runtimeException) {
             throw runtimeException;
         }
-        throw new ServletException(ex);
+        throw new ServletException(e);
     }
 
     private String extractTokenFromHeader(@NonNull final HttpServletRequest request) {
