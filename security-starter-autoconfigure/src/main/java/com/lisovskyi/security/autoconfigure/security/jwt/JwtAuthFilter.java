@@ -17,8 +17,10 @@ import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.ModelAndView;
 
 import java.io.IOException;
+import java.util.Optional;
 
 public class JwtAuthFilter extends OncePerRequestFilter {
 
@@ -29,7 +31,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final CookieService cookieService;
     private final UserByIdDetailsService userDetailsService;
     private final JwtBlacklistService jwtBlacklistService;
-
     private final HandlerExceptionResolver exceptionResolver;
 
     public JwtAuthFilter(
@@ -53,49 +54,61 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             @NonNull final FilterChain filterChain
     ) throws ServletException, IOException {
         try {
-            String jwt = extractTokenFromHeader(request);
-
-            if (jwt == null) {
-                jwt = cookieService.getAccessTokenCookie(request)
-                        .orElse(null);
-            }
-
-            if (jwt == null || jwt.isBlank()) {
-                filterChain.doFilter(request, response);
-                return;
-            }
-
-            if (jwtBlacklistService.isBlacklisted(jwt)) {
-                throw new CredentialsExpiredException("JWT is blacklisted");
-            }
-
-            if (!jwtService.isTokenValid(jwt)) {
-                filterChain.doFilter(request, response);
-                return;
-            }
-
-            final String userIdStr = jwtService.extractSubject(jwt);
-
-            if (userIdStr != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                final long userId = Long.parseLong(userIdStr);
-                try {
-                    authenticateUser(request, jwt, userId);
-                } catch (UsernameNotFoundException ex) {
-                    // JWT is valid but the referenced user no longer exists in the DB
-                    // (e.g. deleted account). Treat the request as unauthenticated and
-                    // let Spring Security's authorization layer decide whether the
-                    // endpoint requires auth — public paths (like /auth/register) must
-                    // not be blocked by a stale cookie.
-                    logger.warn("Security load failed: " + ex.getMessage());
-                    SecurityContextHolder.clearContext();
-                }
-            }
-
-            filterChain.doFilter(request, response);
-
+            authenticate(request);
         } catch (Exception ex) {
-            exceptionResolver.resolveException(request, response, null, ex);
+            SecurityContextHolder.clearContext();
+            handleAuthenticationFailure(request, response, ex);
+            return;
         }
+
+        // Deliberately outside the try block: only authentication failures belong to the
+        // resolver. Whatever the rest of the application throws must propagate untouched,
+        // otherwise an unresolved exception would be swallowed and answered with an empty 200.
+        filterChain.doFilter(request, response);
+    }
+
+    private void authenticate(@NonNull final HttpServletRequest request) {
+        String rawToken = extractTokenFromHeader(request);
+
+        if (rawToken == null) {
+            rawToken = cookieService.getAccessTokenCookie(request).orElse(null);
+        }
+
+        if (rawToken == null || rawToken.isBlank()) {
+            return;
+        }
+
+        Optional<ParsedJwt> parsedOpt = jwtService.parseJwtToken(rawToken);
+        if (parsedOpt.isEmpty()) {
+            return;
+        }
+
+        ParsedJwt parsedJwt = parsedOpt.get();
+
+        if (jwtBlacklistService.isBlacklisted(parsedJwt.rawToken())) {
+            throw new CredentialsExpiredException("JWT is blacklisted");
+        }
+
+        if (parsedJwt.subject() != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            authenticateUser(request, parsedJwt);
+        }
+    }
+
+    private void handleAuthenticationFailure(
+            @NonNull final HttpServletRequest request,
+            @NonNull final HttpServletResponse response,
+            @NonNull final Exception ex
+    ) throws ServletException {
+        ModelAndView handled = exceptionResolver.resolveException(request, response, null, ex);
+        if (handled != null) {
+            return;
+        }
+        // No resolver claimed it. Surface the failure so the container answers with an error
+        // instead of leaving an untouched, empty 200 response behind.
+        if (ex instanceof RuntimeException runtimeException) {
+            throw runtimeException;
+        }
+        throw new ServletException(ex);
     }
 
     private String extractTokenFromHeader(@NonNull final HttpServletRequest request) {
@@ -106,16 +119,27 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         return null;
     }
 
-    private void authenticateUser(@NonNull final HttpServletRequest request, final String jwt, final Long userId) {
-        final UserDetails userDetails = userDetailsService.loadUserById(userId);
+    private void authenticateUser(@NonNull final HttpServletRequest request, @NonNull final ParsedJwt parsedJwt) {
+        try {
+            String subject = parsedJwt.subject();
+            if (subject == null) {
+                throw new IllegalArgumentException("Subject is null");
+            }
 
-        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                userDetails,
-                null,
-                userDetails.getAuthorities()
-        );
-        WebAuthenticationDetails webDetails = new WebAuthenticationDetailsSource().buildDetails(request);
-        authToken.setDetails(new JwtAuthenticationDetails(webDetails, jwtService.extractClaims(jwt)));
-        SecurityContextHolder.getContext().setAuthentication(authToken);
+            final long userId = Long.parseLong(subject);
+            final UserDetails userDetails = userDetailsService.loadUserById(userId);
+
+            UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                    userDetails,
+                    null,
+                    userDetails.getAuthorities()
+            );
+            WebAuthenticationDetails webDetails = new WebAuthenticationDetailsSource().buildDetails(request);
+            authToken.setDetails(new JwtAuthenticationDetails(webDetails, parsedJwt.claims()));
+            SecurityContextHolder.getContext().setAuthentication(authToken);
+        } catch (NumberFormatException | UsernameNotFoundException e) {
+            logger.warn("Security load failed: " + e.getMessage());
+            SecurityContextHolder.clearContext();
+        }
     }
 }
