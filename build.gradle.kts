@@ -39,6 +39,36 @@ subprojects {
             html.required.set(true)
         }
     }
+
+    // `check` (and therefore `build`) fails when a module drops below 80% line coverage.
+    tasks.withType<JacocoCoverageVerification>().configureEach {
+        violationRules {
+            rule {
+                limit {
+                    counter = "LINE"
+                    value = "COVEREDRATIO"
+                    minimum = "0.80".toBigDecimal()
+                }
+            }
+        }
+    }
+
+    tasks.named("check") {
+        dependsOn(tasks.withType<JacocoCoverageVerification>())
+    }
+
+    // Compile with the build JDK but run the tests on another one, to prove the Java 17 bytecode
+    // works there:  ./gradlew test -PtestJavaVersion=17
+    val testJavaVersion = providers.gradleProperty("testJavaVersion").map(String::toInt)
+    val toolchainService = extensions.getByType<JavaToolchainService>()
+
+    tasks.withType<Test>().configureEach {
+        testJavaVersion.orNull?.let { version ->
+            javaLauncher.set(toolchainService.launcherFor {
+                languageVersion.set(JavaLanguageVersion.of(version))
+            })
+        }
+    }
 }
 
 dependencyManagement {
