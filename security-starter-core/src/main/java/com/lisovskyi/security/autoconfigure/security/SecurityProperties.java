@@ -38,6 +38,13 @@ public record SecurityProperties(
 
     public SecurityProperties {
         publicPaths = mergePublicPaths(includeDefaultPublicPaths, publicPaths);
+
+        if (allowCredentials && allowedOrigins != null && allowedOrigins.contains("*")) {
+            throw new IllegalArgumentException(
+                    "app.security.allow-credentials=true cannot be combined with allowed-origins "
+                            + "containing '*'. List the exact origins instead; patterns such as "
+                            + "https://*.example.com are allowed.");
+        }
     }
 
     private static List<String> mergePublicPaths(boolean includeDefaults, List<String> custom) {

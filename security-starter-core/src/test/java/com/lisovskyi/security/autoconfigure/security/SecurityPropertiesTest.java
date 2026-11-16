@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SecurityPropertiesTest {
 
@@ -63,6 +64,37 @@ class SecurityPropertiesTest {
         assertThat(properties.allowedMethods())
                 .containsExactly("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
         assertThat(properties.allowCredentials()).isFalse();
+    }
+
+    @Test
+    void credentialsWithTheDefaultWildcardOriginAreRejectedAtStartup() {
+        assertThatThrownBy(() -> bind(Map.of("app.security.allow-credentials", "true")))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                .rootCause().hasMessageContaining("allow-credentials").hasMessageContaining("'*'");
+    }
+
+    @Test
+    void credentialsWithAnExplicitWildcardAmongOtherOriginsAreRejected() {
+        assertThatThrownBy(() -> bind(Map.of(
+                "app.security.allow-credentials", "true",
+                "app.security.allowed-origins", "https://app.example.com,*")))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void credentialsWithExactAndSubdomainPatternOriginsAreAccepted() {
+        SecurityProperties properties = bind(Map.of(
+                "app.security.allow-credentials", "true",
+                "app.security.allowed-origins", "https://app.example.com,https://*.example.org"));
+
+        assertThat(properties.allowCredentials()).isTrue();
+        assertThat(properties.allowedOrigins())
+                .containsExactly("https://app.example.com", "https://*.example.org");
+    }
+
+    @Test
+    void wildcardOriginIsFineWhileCredentialsStayDisabled() {
+        assertThat(bind(Map.of("app.security.allowed-origins", "*")).allowedOrigins()).containsExactly("*");
     }
 
     @Test
