@@ -1,18 +1,16 @@
 package com.lisovskyi.security.autoconfigure.security.jwt;
 
 import com.lisovskyi.security.autoconfigure.security.SecurityPrincipal;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.JwsHeader;
-import io.jsonwebtoken.JwtParser;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.LocatorAdapter;
+import io.jsonwebtoken.*;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Jwks;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.util.StringUtils;
 
@@ -28,6 +26,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 public class JwtService {
@@ -89,7 +88,7 @@ public class JwtService {
             this.keyId = null;
             this.previousKeyId = null;
             this.jwtParser = null;
-            this.nimbusJwtDecoder = NimbusJwtDecoder.withJwkSetUri(jwtProperties.jwksUri()).build();
+            this.nimbusJwtDecoder = buildJwksDecoder(jwtProperties.jwksUri(), jwtProperties.issuer());
 
         } else {
             this.isIssuer = false;
@@ -117,6 +116,22 @@ public class JwtService {
 
     public String getPreviousKeyId() {
         return previousKeyId;
+    }
+
+    public Optional<ParsedJwt> parseJwtToken(@NonNull final String token) {
+        try {
+            // Reuse the configured verifiers: the jjwt parser knows both the current and the
+            // previous key (rotation) and enforces the issuer; JWKS mode has no local key at
+            // all and must go through the Nimbus decoder.
+            if (nimbusJwtDecoder != null) {
+                return Optional.of(ParsedJwt.from(token, nimbusJwtDecoder.decode(token)));
+            }
+            return Optional.of(ParsedJwt.from(token, extractAllClaims(token)));
+        } catch (io.jsonwebtoken.JwtException | org.springframework.security.oauth2.jwt.JwtException
+                 | IllegalArgumentException e) {
+            log.debug("Invalid JWT token: {}", e.getMessage());
+            return Optional.empty();
+        }
     }
 
     public String extractSubject(final String token) {
@@ -234,6 +249,19 @@ public class JwtService {
             builder.requireIssuer(jwtProperties.issuer());
         }
         return builder.build();
+    }
+
+    /**
+     * The Nimbus decoder validates only timestamps by default, unlike the jjwt parser which
+     * requires the configured issuer. Apply the same issuer rule so both modes behave alike.
+     */
+    private static JwtDecoder buildJwksDecoder(final String jwksUri, final String issuer) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwksUri).build();
+        OAuth2TokenValidator<Jwt> validator = StringUtils.hasText(issuer)
+                ? JwtValidators.createDefaultWithIssuer(issuer)
+                : JwtValidators.createDefault();
+        decoder.setJwtValidator(validator);
+        return decoder;
     }
 
     private PrivateKey decodePrivateKey(final String base64) {

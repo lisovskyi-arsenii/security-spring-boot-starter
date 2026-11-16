@@ -146,6 +146,57 @@ class JwtServiceTest {
                 .isNotEqualTo(service.getKeyId());
     }
 
+    // ---- parseJwtToken: the single-parse path used by JwtAuthFilter ----------
+
+    @Test
+    void parseJwtToken_returnsSubjectClaimsAndExpirationFromOneParse() {
+        JwtService service = new JwtService(propertiesFor(keyA, null));
+        String token = service.generateToken(testPrincipal(), Map.of("org_id", "42"));
+
+        ParsedJwt parsed = service.parseJwtToken(token).orElseThrow();
+
+        assertThat(parsed.rawToken()).isEqualTo(token);
+        assertThat(parsed.subject()).isEqualTo("1");
+        assertThat(parsed.claims()).containsEntry("org_id", "42");
+        assertThat(parsed.expiration()).isAfter(java.time.Instant.now());
+    }
+
+    @Test
+    void parseJwtToken_acceptsTokenSignedWithThePreviousKey_duringRotation() {
+        String tokenFromOldKey = new JwtService(propertiesFor(keyA, null))
+                .generateToken(testPrincipal(), Map.of());
+
+        JwtService afterRotation = new JwtService(propertiesFor(keyB, keyA));
+
+        assertThat(afterRotation.parseJwtToken(tokenFromOldKey)).isPresent();
+    }
+
+    @Test
+    void parseJwtToken_rejectsTokenFromAnUnrelatedKey() {
+        String foreignToken = new JwtService(propertiesFor(keyA, null))
+                .generateToken(testPrincipal(), Map.of());
+
+        assertThat(new JwtService(propertiesFor(keyB, null)).parseJwtToken(foreignToken)).isEmpty();
+    }
+
+    @Test
+    void parseJwtToken_rejectsTokenWithADifferentIssuer() {
+        String tokenFromOtherIssuer = new JwtService(TestProperties.jwt(Map.of(
+                "app.jwt.private-key", keyA,
+                "app.jwt.issuer", "someone-else"))).generateToken(testPrincipal(), Map.of());
+
+        JwtService service = new JwtService(propertiesFor(keyA, null));
+
+        assertThat(service.parseJwtToken(tokenFromOtherIssuer)).isEmpty();
+    }
+
+    @Test
+    void parseJwtToken_rejectsGarbage() {
+        JwtService service = new JwtService(propertiesFor(keyA, null));
+
+        assertThat(service.parseJwtToken("not-a-jwt")).isEmpty();
+    }
+
     // ---- Static Validator edge cases -------------------------------
 
     @Test
