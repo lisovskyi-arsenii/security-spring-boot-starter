@@ -15,6 +15,12 @@ subprojects {
             languageVersion.set(JavaLanguageVersion.of(25))
         }
     }
+
+    // Build with a recent JDK but emit Java 17 bytecode (Spring Boot 4's baseline), otherwise
+    // consumers on JDK 17/21 cannot load the starter's classes.
+    tasks.withType<JavaCompile>().configureEach {
+        options.release.set(17)
+    }
 }
 
 dependencyManagement {
