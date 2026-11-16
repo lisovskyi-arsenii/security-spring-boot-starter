@@ -1,9 +1,9 @@
 # lisovskyi-security-starter
 
-![Java](https://img.shields.io/badge/Java-25-orange?logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen?logo=springboot)
+![Java](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen?logo=springboot)
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-BOM--managed-brightgreen?logo=springsecurity)
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-2.0.0-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
 A production-grade Spring Boot security auto-configuration library. It ships stateless JWT authentication, CSRF protection, CORS configuration, cookie management, and a JWT token blacklist — all wired automatically, fully overridable, and split into a clean two-module architecture.
@@ -50,16 +50,17 @@ Securing a Spring Boot microservice requires wiring together many concerns: JWT 
 
 | Technology | Version |
 |---|---|
-| Java | 25 (minimum: 21) |
-| Spring Boot BOM | 4.1.1 |
+| Java | 17+ (built with JDK 25, bytecode targets Java 17) |
+| Spring Boot BOM | 4.1.2 |
 | Spring Security | (BOM-managed) |
 | Spring Web | (BOM-managed) |
-| Spring Data Redis | (BOM-managed, optional) |
+| Spring Data Redis | (BOM-managed, **optional** — not pulled in transitively) |
 | jjwt-api / jjwt-impl / jjwt-jackson | 0.13.0 |
 | Caffeine | 3.2.4 |
+| BouncyCastle (`bcprov-jdk18on`) | 1.87 (required by `Argon2PasswordEncoder`) |
 | Gradle | (wrapper included) |
 
-> **Java version note:** The library is compiled with JDK 25. Consumer services must use JDK **21 or later** (the minimum LTS version compatible with Spring Boot 4.x).
+> **Java version note:** The library is built with JDK 25 but compiled with `--release 17`, so consumer services only need JDK **17 or later** — the baseline of Spring Boot 4.x.
 
 ---
 
@@ -106,10 +107,10 @@ lisovskyi-security-starter/
 
 ## Prerequisites
 
-- Java **21+** (compiled against JDK 25)
-- Gradle (wrapper `gradlew` / `gradlew.bat` is bundled)
-- A Spring Boot **4.1.1** consumer project with `spring-boot-starter-security` and `spring-boot-starter-web`
-- (Optional) Redis for distributed JWT blacklisting
+- Java **17+**
+- Gradle (wrapper `gradlew` / `gradlew.bat` is bundled) to build the starter itself
+- A Spring Boot **4.1.2** consumer project with `spring-boot-starter-security` and `spring-boot-starter-web`
+- (Optional) Redis for distributed JWT blacklisting — add `spring-boot-starter-data-redis` to your own project; the starter does not bring it in
 
 ---
 
@@ -126,7 +127,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.lisovskyi-arsenii:lisovskyi-security-starter:1.0.0")
+    implementation("io.github.lisovskyi-arsenii:lisovskyi-security-starter:2.0.0")
 }
 ```
 
@@ -138,7 +139,7 @@ dependencies {
   <dependency>
     <groupId>io.github.lisovskyi-arsenii</groupId>
     <artifactId>lisovskyi-security-starter</artifactId>
-    <version>1.0.0</version>
+    <version>2.0.0</version>
   </dependency>
 </dependencies>
 ```
@@ -151,7 +152,26 @@ To build and test a change locally without waiting on a Central release, publish
 
 then add `mavenLocal()` to `repositories { }` in the consumer project.
 
-> **Note:** If you only need the public API types (interfaces, annotations, properties) without the auto-configuration, depend on `io.github.lisovskyi-arsenii:security-starter-core:1.0.0` instead.
+> **Note:** If you only need the public API types (interfaces, annotations, properties) without the auto-configuration, depend on `io.github.lisovskyi-arsenii:security-starter-core:2.0.0` instead.
+
+### Optional: Redis-backed token blacklist
+
+Redis is not a dependency of the starter. To revoke tokens across several instances, add it to your own project; the starter then switches to `RedisJwtBlacklistService` on its own once a `StringRedisTemplate` bean exists:
+
+```kotlin
+implementation("org.springframework.boot:spring-boot-starter-data-redis")
+```
+
+Without it the starter falls back to an in-memory blacklist (see *Known Limitations*).
+
+### Behind a reverse proxy
+
+`SecurityMdcFilter` logs `request.getRemoteAddr()`; it never reads `X-Forwarded-For` itself, because that header is client-controlled. If the service runs behind a proxy or load balancer, let the container resolve the real client address by setting:
+
+```yaml
+server:
+  forward-headers-strategy: native
+```
 
 ---
 
@@ -159,12 +179,20 @@ then add `mavenLocal()` to `repositories { }` in the consumer project.
 
 ### Required
 
+Tokens are signed with **RS256**. Configure **exactly one** of the three modes below — the application refuses to start if none or several are set:
+
 ```yaml
-# application.yml
+# application.yml — pick ONE
 app:
   jwt:
-    signing-key: "<your-base64-encoded-HS256-key>"  # REQUIRED — no default
+    private-key: "<base64 PKCS#8 RSA private key>"   # issuer: signs and verifies tokens, publishes /.well-known/jwks.json
+    # public-key: "<base64 X.509 RSA public key>"    # verifier only: checks tokens issued elsewhere
+    # jwks-uri: "https://idp.example.com/jwks.json"  # verifier only: keys fetched from a remote JWKS endpoint
 ```
+
+`/.well-known/jwks.json` is only exposed in `private-key` mode. During key rotation keep the old key in `previous-private-key` (or `previous-public-key`) so tokens issued before the rotation stay valid.
+
+> **Issuer is enforced in every mode.** A token is accepted only if its `iss` claim equals `app.jwt.issuer`. That includes `jwks-uri` mode, so set `app.jwt.issuer` to the identity provider's issuer there — the default (`lisovskyi-security-service`) will not match an external IdP.
 
 ### Full reference
 
@@ -188,17 +216,25 @@ app:
     public-paths:                          # additional public paths (merged with defaults when include-default-public-paths=true)
       - "/actuator/health"
 
+    argon:                                 # Argon2id password hashing (defaults follow OWASP)
+      memory: 19456                        # default: 19456 KiB (19 MiB)
+      iterations: 2                        # default: 2
+      parallelism: 1                       # default: 1
+      salt-length: 16                      # default: 16 bytes
+      hash-length: 32                      # default: 32 bytes
+
   jwt:
-    signing-key: "<base64-encoded-key>"    # REQUIRED
+    private-key:                           # exactly one of private-key / public-key / jwks-uri
+    previous-private-key:                  # optional — key rotation
     access-token-expiration: 900000        # default: 900000 ms (15 minutes)
     refresh-token-expiration: 604800000    # default: 604800000 ms (7 days)
-    issuer: "lisovskyi-security-service"   # default
+    issuer: "lisovskyi-security-service"   # default; required `iss` of every accepted token
 
   cookie:
     access-token-name: "access_token"      # default
     refresh-token-name: "refresh_token"    # default
     access-token-path: "/"                 # default
-    refresh-token-path: "/auth/refresh"    # default
+    refresh-token-path: "/auth"            # default
     access-token-max-age: 900              # default: seconds
     refresh-token-max-age: 604800          # default: seconds
     domain:                                # optional — leave blank for current domain
@@ -219,13 +255,13 @@ Your `User` entity (or a dedicated `UserDetailsImpl`) must implement `SecurityPr
 @Entity
 public class User implements SecurityPrincipal {
 
-    private UUID id;
+    private Long id;
     private String email;
     private String password;
     private String role;      // e.g. "ADMIN" or "ROLE_USER"
 
     @Override
-    public Object getId() { return id; }
+    public Long getId() { return id; }
 
     @Override
     public String getRole() { return role; }
@@ -248,8 +284,8 @@ public class UserService implements UserByIdDetailsService {
     private final UserRepository userRepository;
 
     @Override
-    public SecurityPrincipal loadUserById(String userId) {
-        return userRepository.findById(UUID.fromString(userId))
+    public SecurityPrincipal loadUserById(Long userId) {
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + userId));
     }
 }
@@ -265,14 +301,18 @@ public class AuthController {
 
     private final JwtService jwtService;
     private final CookieService cookieService;
+    private final OpaqueTokenService opaqueTokenService;
 
     @PostMapping("/login")
     public ResponseEntity<Void> login(@RequestBody LoginRequest request,
                                       HttpServletResponse response) {
         User user = userService.authenticate(request);
 
-        cookieService.setAccessTokenCookie(response, jwtService.generateToken(user));
-        cookieService.setRefreshTokenCookie(response, jwtService.generateRefreshToken(user));
+        // Access token: a signed JWT. Refresh token: an opaque random string — store only its hash.
+        cookieService.setAccessTokenCookie(response, jwtService.generateToken(user, Map.of()));
+        String refreshToken = opaqueTokenService.generate();
+        refreshTokenRepository.save(user, opaqueTokenService.hash(refreshToken));
+        cookieService.setRefreshTokenCookie(response, refreshToken);
 
         return ResponseEntity.ok().build();
     }
@@ -298,8 +338,8 @@ public ResponseEntity<Void> logout(@CurrentUser User user,
                                    JwtBlacklistService blacklistService,
                                    JwtService jwtService) {
     String token = extractTokenFromRequest(request);
-    Date expiration = jwtService.extractExpiration(token);
-    blacklistService.addToBlacklist(token, expiration.getTime());
+    Instant expiration = jwtService.extractExpiration(token);
+    blacklistService.addToBlacklist(token, expiration.toEpochMilli());
 
     cookieService.clearAccessTokenCookie(response);
     cookieService.clearRefreshTokenCookie(response);
@@ -324,10 +364,12 @@ public SecurityFilterChainCustomizer myCustomizer() {
 ## Known Limitations
 
 - **`InMemoryJwtBlacklistService` is not distributed** — it stores revoked tokens in a local JVM heap. In a multi-instance deployment, a token revoked on instance A is still accepted on instance B. Always provision Redis in production microservice environments (a `StringRedisTemplate` bean is all that is required for the Redis implementation to activate automatically).
-- **JWT signing key must be Base64-encoded** — the `app.jwt.signing-key` value must be a Base64-encoded HMAC-SHA256 key of at least 256 bits (32 bytes). An unencoded or weak key will cause an `io.jsonwebtoken.security.WeakKeyException` at startup.
+- **JWT keys must be Base64-encoded RSA keys** — `private-key` is a Base64 PKCS#8 key, `public-key` a Base64 X.509 key (RSA, at least 2048 bits). PEM headers are not accepted. A malformed key fails startup with `Cannot load JWT private key` / `Cannot load JWT public key`.
+- **Existing bcrypt hashes are not compatible** — passwords are now hashed with Argon2id, and the `app.security.bcrypt-strength` property was removed (Spring Boot ignores unknown keys silently). Users whose passwords were stored as bcrypt cannot log in with this encoder; define your own `PasswordEncoder` bean (for example a `DelegatingPasswordEncoder`) to migrate them gradually.
+- **User ids are `Long`** — `SecurityPrincipal.getId()` and `UserByIdDetailsService.loadUserById(Long)` use `Long`, and the filter parses the token subject with `Long.parseLong`. UUID or other non-numeric subjects are not supported.
 - **`JwtAuthFilter` requires `UserByIdDetailsService`** — if no bean implementing `UserByIdDetailsService` is present, the filter is not registered (guarded by `@ConditionalOnBean`). This means JWT authentication will be silently skipped. Provide the implementation to activate the filter.
 - **`SecurityFilterChainCustomizer` is single-bean** — only one customizer bean is supported. If you need multiple customizations, combine them in a single lambda or define a composite.
-- **Java version coupling** — compiled against JDK 25, targeting Spring Boot 4.1.1. If your consumer project uses an older BOM, version conflicts in Spring Security or JJWT transitive dependencies may arise.
+- **Spring Boot version coupling** — built against Spring Boot 4.1.2 (Java 17 bytecode). If your consumer project uses an older BOM, version conflicts in Spring Security or JJWT transitive dependencies may arise.
 
 ---
 
