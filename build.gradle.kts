@@ -58,6 +58,12 @@ java {
     toolchain {
         languageVersion.set(JavaLanguageVersion.of(libs.versions.java.get()))
     }
+
+    // The aggregator has no sources, hence no --release flag to derive its published
+    // org.gradle.jvm.version from; it would fall back to the toolchain (25) and Gradle consumers on
+    // JDK 17/21 could not resolve the starter ("only compatible with JVM runtime version 25").
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
 }
 
 mavenPublishing {
