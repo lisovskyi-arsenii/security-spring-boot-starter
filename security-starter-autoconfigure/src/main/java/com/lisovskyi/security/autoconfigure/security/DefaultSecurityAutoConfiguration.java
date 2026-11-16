@@ -13,6 +13,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
@@ -22,6 +23,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,6 +39,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import java.io.IOException;
 import java.util.List;
 
 @AutoConfiguration
@@ -85,9 +88,9 @@ public class DefaultSecurityAutoConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(exc -> exc
                         .authenticationEntryPoint((request, response, authException) ->
-                                handlerExceptionResolver.resolveException(request, response, null, authException))
-                        .accessDeniedHandler(((request, response, accessDeniedException) ->
-                                handlerExceptionResolver.resolveException(request, response, null, accessDeniedException)))
+                                resolveOrSendStatus(request, response, authException, HttpServletResponse.SC_UNAUTHORIZED))
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                resolveOrSendStatus(request, response, accessDeniedException, HttpServletResponse.SC_FORBIDDEN))
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(securityProperties.publicPaths().toArray(String[]::new)).permitAll()
@@ -184,6 +187,39 @@ public class DefaultSecurityAutoConfiguration {
         };
     }
 
+    /**
+     * Lets the application's own exception handling (e.g. a {@code @ControllerAdvice}) shape the
+     * response first, and answers with the plain status code when nothing does.
+     *
+     * <p>Two ways "nothing handled it" shows up, and both need the fallback: the resolver returns
+     * {@code null}, or Spring Security's own MVC resolver rethrows the security exception. The
+     * latter exists so that {@code ExceptionTranslationFilter} can deal with it, but this method
+     * <em>is</em> that handler, so rethrowing would just escape the filter chain as a 500.
+     */
+    private void resolveOrSendStatus(
+            final HttpServletRequest request,
+            final HttpServletResponse response,
+            final Exception exception,
+            final int fallbackStatus
+    ) throws IOException {
+        boolean handled;
+        try {
+            handled = handlerExceptionResolver.resolveException(request, response, null, exception) != null;
+        } catch (AccessDeniedException | AuthenticationException rethrownByResolver) {
+            handled = false;
+        }
+
+        if (!handled) {
+            response.sendError(fallbackStatus);
+        }
+    }
+
+    /**
+     * Conditional on the bean <em>name</em>, which is what {@code http.cors(withDefaults())} looks
+     * up. A condition on the type would never match in a Spring MVC application: Spring MVC's
+     * {@code HandlerMappingIntrospector} is itself a {@link CorsConfigurationSource}, so the type
+     * check would always back off and the {@code app.security.*} CORS settings would be ignored.
+     */
     @Bean
     @ConditionalOnMissingBean(name = "corsConfigurationSource")
     public CorsConfigurationSource corsConfigurationSource() {
