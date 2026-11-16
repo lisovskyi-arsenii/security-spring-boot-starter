@@ -237,10 +237,9 @@ app:
     refresh-token-path: "/auth"            # default
     access-token-max-age: 900              # default: seconds
     refresh-token-max-age: 604800          # default: seconds
-    domain:                                # optional — leave blank for current domain
+    domain:                                # optional — applied to access/refresh cookies when set, also when clearing them
     same-site: "Strict"                    # default
     secure: true                           # default
-    http-only: true                        # default
 ```
 
 ---
@@ -366,8 +365,12 @@ public SecurityFilterChainCustomizer myCustomizer() {
 - **`InMemoryJwtBlacklistService` is not distributed** — it stores revoked tokens in a local JVM heap. In a multi-instance deployment, a token revoked on instance A is still accepted on instance B. Always provision Redis in production microservice environments (a `StringRedisTemplate` bean is all that is required for the Redis implementation to activate automatically).
 - **JWT keys must be Base64-encoded RSA keys** — `private-key` is a Base64 PKCS#8 key, `public-key` a Base64 X.509 key (RSA, at least 2048 bits). PEM headers are not accepted. A malformed key fails startup with `Cannot load JWT private key` / `Cannot load JWT public key`.
 - **Existing bcrypt hashes are not compatible** — passwords are now hashed with Argon2id, and the `app.security.bcrypt-strength` property was removed (Spring Boot ignores unknown keys silently). Users whose passwords were stored as bcrypt cannot log in with this encoder; define your own `PasswordEncoder` bean (for example a `DelegatingPasswordEncoder`) to migrate them gradually.
+- **Access and refresh cookies are always `HttpOnly`** — it is not configurable, so a configuration mistake cannot expose the tokens to scripts. `app.cookie.http-only` no longer exists and is ignored if set.
+- **CSRF applies to cookie-authenticated requests only** — requests carrying `Authorization: Bearer …` are exempt, as are the public paths. A revoked (blacklisted) token is treated as no authentication: public paths keep working, protected ones answer `401`.
+- **401/403 without a `@ControllerAdvice`** — authentication and access-denied failures are first offered to your `HandlerExceptionResolver` (so a `@ControllerAdvice` can shape the body); if nothing handles them the starter answers with a plain `401`/`403`.
+- **CORS** — `allow-credentials: true` cannot be combined with `allowed-origins` containing `*`; list exact origins or patterns such as `https://*.example.com`. The application fails at startup otherwise.
 - **User ids are `Long`** — `SecurityPrincipal.getId()` and `UserByIdDetailsService.loadUserById(Long)` use `Long`, and the filter parses the token subject with `Long.parseLong`. UUID or other non-numeric subjects are not supported.
-- **`JwtAuthFilter` requires `UserByIdDetailsService`** — if no bean implementing `UserByIdDetailsService` is present, the filter is not registered (guarded by `@ConditionalOnBean`). This means JWT authentication will be silently skipped. Provide the implementation to activate the filter.
+- **`UserByIdDetailsService` is required** — without a bean implementing it the application refuses to start (Spring reports the missing bean), instead of running with JWT authentication silently switched off.
 - **`SecurityFilterChainCustomizer` is single-bean** — only one customizer bean is supported. If you need multiple customizations, combine them in a single lambda or define a composite.
 - **Spring Boot version coupling** — built against Spring Boot 4.1.2 (Java 17 bytecode). If your consumer project uses an older BOM, version conflicts in Spring Security or JJWT transitive dependencies may arise.
 
