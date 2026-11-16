@@ -31,6 +31,12 @@ tasks.test {
     useJUnitPlatform()
 }
 
+// The configuration processor merges META-INF/additional-spring-configuration-metadata.json into
+// the generated metadata, so the resources have to be processed before the sources are compiled.
+tasks.named("compileJava") {
+    inputs.files(tasks.named("processResources"))
+}
+
 mavenPublishing {
     publishToMavenCentral()
     // Sign only when a key is configured, so `./gradlew publishToMavenLocal` works for contributors.

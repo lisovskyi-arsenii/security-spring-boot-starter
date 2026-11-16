@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "app.security.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether the security starter's auto-configuration is active. Set to false to switch the whole starter off.",
+      "defaultValue": true
+    }
+  ]
+}
