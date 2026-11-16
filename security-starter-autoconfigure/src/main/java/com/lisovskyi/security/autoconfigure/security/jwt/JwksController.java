@@ -8,6 +8,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+/**
+ * Publishes the verification keys. Registered by {@code SecurityAutoConfiguration} only when
+ * this service holds a private key (i.e. it issues tokens): a condition placed on this class
+ * would not apply, because the bean is created by a {@code @Bean} method.
+ */
 @RestController
 public class JwksController {
 

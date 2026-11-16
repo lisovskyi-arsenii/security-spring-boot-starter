@@ -15,7 +15,6 @@ dependencies {
 
     implementation(libs.jjwt.api)
     implementation(libs.spring.boot.starter.validation)
-    implementation(libs.spring.boot.starter.data.redis)
     api(libs.caffeine)
     implementation(libs.checker.qual)
     implementation(libs.spring.security.oauth2.jose)
@@ -27,6 +26,8 @@ dependencies {
     compileOnly(libs.spring.boot.autoconfigure)
     compileOnly(libs.spring.boot.starter.security)
     compileOnly(libs.spring.boot.starter.web)
+    // Optional: enables RedisJwtBlacklistService. Consumers add it themselves when they want it.
+    compileOnly(libs.spring.boot.starter.data.redis)
 
     annotationProcessor(libs.spring.boot.configuration.processor)
 
@@ -35,6 +36,8 @@ dependencies {
     testImplementation(libs.spring.boot.starter.security)
     testImplementation(libs.spring.boot.starter.web)
     testImplementation(libs.spring.test)
+    testImplementation(libs.spring.boot.test)
+    testImplementation(libs.spring.boot.starter.data.redis)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
