@@ -33,7 +33,11 @@ tasks.test {
 
 mavenPublishing {
     publishToMavenCentral()
-    signAllPublications()
+    // Sign only when a key is configured, so `./gradlew publishToMavenLocal` works for contributors.
+    // A release supplies one of these properties; without it Maven Central rejects the unsigned upload.
+    if (listOf("signingInMemoryKey", "signing.keyId", "signing.gnupg.keyName").any { providers.gradleProperty(it).isPresent }) {
+        signAllPublications()
+    }
 
     coordinates(
         groupId = project.group.toString(),
