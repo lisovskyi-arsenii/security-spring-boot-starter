@@ -1,11 +1,12 @@
 [versions]
-spring-boot = "4.1.1"
+spring-boot = "4.1.2"
 spring-dependency-management = "1.1.7"
 java = "25"
 maven-publish = "0.37.0"
 jjwt = "0.13.0"
-caffeine = "3.2.4"
-checker-qual = "4.2.1"
+caffeine = "3.3.1"
+checker-qual = "4.4.0"
+bouncycastle = "1.87"
 
 [libraries]
 # BOM
@@ -27,9 +28,11 @@ jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
 jjwt-jackson = { module = "io.jsonwebtoken:jjwt-jackson", version.ref = "jjwt" }
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "caffeine" }
 checker-qual = { module = "org.checkerframework:checker-qual", version.ref = "checker-qual" }
+bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 
 # Test Dependencies
 spring-test = { module = "org.springframework:spring-test" }
+spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 assertj-core = { module = "org.assertj:assertj-core" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
