@@ -7,6 +7,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,6 +62,48 @@ class CookieServiceTest {
         String header = response.getHeader("Set-Cookie");
         assertThat(header).contains(properties.refreshTokenName() + "=refresh-value");
         assertThat(header).contains("Path=" + properties.refreshTokenPath());
+    }
+
+    @Test
+    void cookiesCarryNoDomainAttributeByDefault() {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        cookieService.setAccessTokenCookie(response, "token-value");
+
+        assertThat(response.getHeader("Set-Cookie")).doesNotContain("Domain=");
+    }
+
+    @Test
+    void configuredDomainIsAppliedWhenSettingAndWhenClearingCookies() throws Exception {
+        CookieService withDomain = cookieServiceWith(Map.of("app.cookie.domain", "example.com"));
+        MockHttpServletResponse set = new MockHttpServletResponse();
+        MockHttpServletResponse cleared = new MockHttpServletResponse();
+
+        withDomain.setAccessTokenCookie(set, "token-value");
+        withDomain.setRefreshTokenCookie(set, "refresh-value");
+        withDomain.clearAccessTokenCookie(cleared);
+
+        assertThat(set.getHeaders("Set-Cookie")).hasSize(2).allMatch(h -> h.contains("Domain=example.com"));
+        // A cookie issued with a Domain can only be removed by a cookie with the same Domain.
+        assertThat(cleared.getHeader("Set-Cookie")).contains("Domain=example.com").contains("Max-Age=0");
+    }
+
+    @Test
+    void authenticationCookiesAreAlwaysHttpOnly() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        cookieServiceWith(Map.of("app.cookie.domain", "example.com")).setRefreshTokenCookie(response, "r");
+        cookieService.clearRefreshTokenCookie(response);
+
+        assertThat(response.getHeaders("Set-Cookie")).hasSize(2).allMatch(h -> h.contains("HttpOnly"));
+    }
+
+    private static CookieService cookieServiceWith(Map<String, String> overrides) throws Exception {
+        CookieService service = new CookieService(TestProperties.cookie(overrides));
+        Field contextPath = CookieService.class.getDeclaredField("contextPath");
+        contextPath.setAccessible(true);
+        contextPath.set(service, "");
+        return service;
     }
 
     @Test

@@ -18,7 +18,6 @@ public record CookieProperties(
         @DefaultValue("Strict") String sameSite,
 
         @DefaultValue("true") boolean secure,
-        @DefaultValue("true") boolean httpOnly,
 
         // Параметри для CSRF
         @DefaultValue("/") String csrfCookiePath,

@@ -7,6 +7,7 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
+import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.Optional;
@@ -83,15 +84,18 @@ public class CookieService {
             long maxAge,
             @NonNull final String path
     ) {
-        ResponseCookie cookie = ResponseCookie.from(name, value)
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(cookieProperties.secure())
                 .sameSite(cookieProperties.sameSite())
                 .path(path)
-                .maxAge(maxAge)
-                .build();
+                .maxAge(maxAge);
 
-        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        if (StringUtils.hasText(cookieProperties.domain())) {
+            builder.domain(cookieProperties.domain());
+        }
+
+        response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());
     }
 
     private String buildFullPath(String partialPath) {
