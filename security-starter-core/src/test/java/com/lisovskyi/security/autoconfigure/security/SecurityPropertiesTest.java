@@ -1,64 +1,100 @@
 package com.lisovskyi.security.autoconfigure.security;
 
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SecurityPropertiesTest {
 
+    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
+
+    private static SecurityProperties bind(Map<String, String> source) {
+        return new Binder(new MapConfigurationPropertySource(source))
+                .bindOrCreate("app.security", SecurityProperties.class);
+    }
+
     @Test
     void includesDefaultPublicPathsByDefault() {
-        SecurityProperties properties = new SecurityProperties();
+        SecurityProperties properties = bind(Map.of());
 
-        assertThat(properties.getPublicPaths()).contains("/auth/**", "/error/**", "/.well-known/jwks.json");
+        assertThat(properties.publicPaths()).contains("/auth/**", "/error/**", "/.well-known/jwks.json");
     }
 
     @Test
     void mergesUserConfiguredPathsWithTheDefaultsWithoutDuplicates() {
-        SecurityProperties properties = new SecurityProperties();
-        properties.setPublicPaths(List.of("/custom/**", "/auth/**"));
+        SecurityProperties properties = bind(Map.of("app.security.public-paths", "/custom/**,/auth/**"));
 
-        assertThat(properties.getPublicPaths())
+        assertThat(properties.publicPaths())
                 .contains("/custom/**", "/auth/**", "/error/**")
                 .doesNotHaveDuplicates();
     }
 
     @Test
     void excludesDefaultPathsWhenDisabled() {
-        SecurityProperties properties = new SecurityProperties();
-        properties.setIncludeDefaultPublicPaths(false);
-        properties.setPublicPaths(List.of("/custom/**"));
+        SecurityProperties properties = bind(Map.of(
+                "app.security.include-default-public-paths", "false",
+                "app.security.public-paths", "/custom/**"));
 
-        assertThat(properties.getPublicPaths()).containsExactly("/custom/**");
-    }
-
-    @Test
-    void returnsOnlyDefaultsWhenNoCustomPathsAndDefaultsEnabled() {
-        SecurityProperties properties = new SecurityProperties();
-        properties.setPublicPaths(null);
-
-        assertThat(properties.getPublicPaths()).isNotEmpty();
+        assertThat(properties.publicPaths()).containsExactly("/custom/**");
     }
 
     @Test
     void returnsEmptyWhenDefaultsDisabledAndNoCustomPathsConfigured() {
-        SecurityProperties properties = new SecurityProperties();
-        properties.setIncludeDefaultPublicPaths(false);
-        properties.setPublicPaths(null);
+        SecurityProperties properties = bind(Map.of("app.security.include-default-public-paths", "false"));
 
-        assertThat(properties.getPublicPaths()).isEmpty();
+        assertThat(properties.publicPaths()).isEmpty();
     }
 
     @Test
     void defaultsMatchTheDocumentedOutOfTheBoxBehaviour() {
-        SecurityProperties properties = new SecurityProperties();
+        SecurityProperties properties = bind(Map.of());
 
-        assertThat(properties.getAllowedOrigins()).containsExactly("*");
-        assertThat(properties.getAllowedHeaders()).containsExactly("*");
-        assertThat(properties.getAllowedMethods()).contains("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
-        assertThat(properties.isAllowCredentials()).isFalse();
-        assertThat(properties.getBcryptStrength()).isNull();
+        assertThat(properties.allowedOrigins()).containsExactly("*");
+        assertThat(properties.allowedHeaders()).containsExactly("*");
+        assertThat(properties.allowedMethods())
+                .containsExactly("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
+        assertThat(properties.allowCredentials()).isFalse();
+    }
+
+    @Test
+    void argonDefaultsAreAppliedWhenNothingIsConfigured() {
+        SecurityProperties.ArgonProperties argon = bind(Map.of()).argon();
+
+        assertThat(argon).isEqualTo(new SecurityProperties.ArgonProperties(16, 32, 1, 19_456, 2));
+    }
+
+    @Test
+    void argonValuesAreBoundAndUnsetOnesKeepTheirDefaults() {
+        SecurityProperties.ArgonProperties argon = bind(Map.of(
+                "app.security.argon.memory", "65536",
+                "app.security.argon.iterations", "3")).argon();
+
+        assertThat(argon.memory()).isEqualTo(65_536);
+        assertThat(argon.iterations()).isEqualTo(3);
+        assertThat(argon.saltLength()).isEqualTo(16);
+        assertThat(argon.hashLength()).isEqualTo(32);
+        assertThat(argon.parallelism()).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsNonPositiveArgonValues() {
+        SecurityProperties properties = new SecurityProperties(
+                List.of("*"), List.of("GET"), List.of("*"), List.of(), true, false,
+                new SecurityProperties.ArgonProperties(16, 32, 1, 0, -1));
+
+        Set<ConstraintViolation<SecurityProperties>> violations = VALIDATOR.validate(properties);
+
+        assertThat(violations)
+                .extracting(violation -> violation.getPropertyPath().toString())
+                .containsExactlyInAnyOrder("argon.memory", "argon.iterations");
     }
 }

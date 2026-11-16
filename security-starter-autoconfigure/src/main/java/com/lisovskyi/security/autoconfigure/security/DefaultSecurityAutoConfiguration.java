@@ -22,7 +22,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -76,7 +76,7 @@ public class DefaultSecurityAutoConfiguration {
                         .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000))
                 )
                 .csrf(csrf -> csrf
-                        .ignoringRequestMatchers(securityProperties.getPublicPaths().toArray(String[]::new))
+                        .ignoringRequestMatchers(securityProperties.publicPaths().toArray(String[]::new))
                         .csrfTokenRepository(nonDeletingCsrfTokenRepository())
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                 )
@@ -89,7 +89,7 @@ public class DefaultSecurityAutoConfiguration {
                                 handlerExceptionResolver.resolveException(request, response, null, accessDeniedException)))
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(securityProperties.getPublicPaths().toArray(String[]::new)).permitAll()
+                        .requestMatchers(securityProperties.publicPaths().toArray(String[]::new)).permitAll()
                         .anyRequest().authenticated()
                 );
 
@@ -150,15 +150,15 @@ public class DefaultSecurityAutoConfiguration {
     private CsrfTokenRepository nonDeletingCsrfTokenRepository() {
         CookieCsrfTokenRepository delegate = CookieCsrfTokenRepository.withHttpOnlyFalse();
 
-        delegate.setCookieName(cookieProperties.getCsrfCookieName());
+        delegate.setCookieName(cookieProperties.csrfCookieName());
         delegate.setCookieCustomizer(customizer -> {
             customizer
-                    .path(cookieProperties.getCsrfCookiePath())
-                    .sameSite(cookieProperties.getCsrfSameSite())
-                    .secure(cookieProperties.isSecure());
+                    .path(cookieProperties.csrfCookiePath())
+                    .sameSite(cookieProperties.csrfSameSite())
+                    .secure(cookieProperties.secure());
 
-            if (cookieProperties.getCsrfCookieDomain() != null && !cookieProperties.getCsrfCookieDomain().isBlank()) {
-                customizer.domain(cookieProperties.getCsrfCookieDomain());
+            if (cookieProperties.csrfCookieDomain() != null && !cookieProperties.csrfCookieDomain().isBlank()) {
+                customizer.domain(cookieProperties.csrfCookieDomain());
             }
         });
 
@@ -187,10 +187,10 @@ public class DefaultSecurityAutoConfiguration {
     @ConditionalOnMissingBean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration corsConfiguration = new CorsConfiguration();
-        corsConfiguration.setAllowedOrigins(securityProperties.getAllowedOrigins());
-        corsConfiguration.setAllowedMethods(securityProperties.getAllowedMethods());
-        corsConfiguration.setAllowedHeaders(securityProperties.getAllowedHeaders());
-        corsConfiguration.setAllowCredentials(securityProperties.isAllowCredentials());
+        corsConfiguration.setAllowedOrigins(securityProperties.allowedOrigins());
+        corsConfiguration.setAllowedMethods(securityProperties.allowedMethods());
+        corsConfiguration.setAllowedHeaders(securityProperties.allowedHeaders());
+        corsConfiguration.setAllowCredentials(securityProperties.allowCredentials());
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", corsConfiguration);
@@ -200,11 +200,14 @@ public class DefaultSecurityAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public PasswordEncoder passwordEncoder() {
-        Integer strength = securityProperties.getBcryptStrength();
-        if (strength != null && strength >= 4 && strength <= 31) {
-            return new BCryptPasswordEncoder(strength);
-        }
-        return new BCryptPasswordEncoder();
+        var argon = securityProperties.argon();
+        return new Argon2PasswordEncoder(
+                argon.saltLength(),
+                argon.hashLength(),
+                argon.parallelism(),
+                argon.memory(),
+                argon.iterations()
+        );
     }
 
     @Bean

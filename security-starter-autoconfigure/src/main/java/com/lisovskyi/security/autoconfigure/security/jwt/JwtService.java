@@ -50,13 +50,13 @@ public class JwtService {
         this.jwtProperties = jwtProperties;
         validateConfiguration();
 
-        if (StringUtils.hasText(jwtProperties.getPrivateKey())) {
+        if (StringUtils.hasText(jwtProperties.privateKey())) {
             this.isIssuer = true;
-            this.privateKey = decodePrivateKey(jwtProperties.getPrivateKey());
+            this.privateKey = decodePrivateKey(jwtProperties.privateKey());
             this.publicKey = derivePublicKey(this.privateKey);
 
-            boolean hasPreviousKey = StringUtils.hasText(jwtProperties.getPreviousPrivateKey());
-            PrivateKey previousPrivateKey = hasPreviousKey ? decodePrivateKey(jwtProperties.getPreviousPrivateKey()) : null;
+            boolean hasPreviousKey = StringUtils.hasText(jwtProperties.previousPrivateKey());
+            PrivateKey previousPrivateKey = hasPreviousKey ? decodePrivateKey(jwtProperties.previousPrivateKey()) : null;
             this.previousPublicKey = previousPrivateKey != null ? derivePublicKey(previousPrivateKey) : null;
 
             this.keyId = Jwks.builder().key(this.publicKey).idFromThumbprint().build().getId();
@@ -66,13 +66,13 @@ public class JwtService {
             this.nimbusJwtDecoder = null;
             this.jwtParser = buildJwtParser();
 
-        } else if (StringUtils.hasText(jwtProperties.getPublicKey())) {
+        } else if (StringUtils.hasText(jwtProperties.publicKey())) {
             this.isIssuer = false;
             this.privateKey = null;
-            this.publicKey = decodePublicKey(jwtProperties.getPublicKey());
+            this.publicKey = decodePublicKey(jwtProperties.publicKey());
 
-            boolean hasPreviousKey = StringUtils.hasText(jwtProperties.getPreviousPublicKey());
-            this.previousPublicKey = hasPreviousKey ? decodePublicKey(jwtProperties.getPreviousPublicKey()) : null;
+            boolean hasPreviousKey = StringUtils.hasText(jwtProperties.previousPublicKey());
+            this.previousPublicKey = hasPreviousKey ? decodePublicKey(jwtProperties.previousPublicKey()) : null;
 
             this.keyId = Jwks.builder().key(this.publicKey).idFromThumbprint().build().getId();
             this.previousKeyId = previousPublicKey != null
@@ -81,7 +81,7 @@ public class JwtService {
             this.nimbusJwtDecoder = null;
             this.jwtParser = buildJwtParser();
 
-        } else if (StringUtils.hasText(jwtProperties.getJwksUri())) {
+        } else if (StringUtils.hasText(jwtProperties.jwksUri())) {
             this.isIssuer = false;
             this.privateKey = null;
             this.publicKey = null;
@@ -89,7 +89,7 @@ public class JwtService {
             this.keyId = null;
             this.previousKeyId = null;
             this.jwtParser = null;
-            this.nimbusJwtDecoder = NimbusJwtDecoder.withJwkSetUri(jwtProperties.getJwksUri()).build();
+            this.nimbusJwtDecoder = NimbusJwtDecoder.withJwkSetUri(jwtProperties.jwksUri()).build();
 
         } else {
             this.isIssuer = false;
@@ -177,7 +177,7 @@ public class JwtService {
         }
         Map<String, Object> claims = (extraClaims != null) ? new HashMap<>(extraClaims) : new HashMap<>();
         claims.put("id", subject);
-        return generateToken(claims, subject, jwtProperties.getAccessTokenExpiration());
+        return generateToken(claims, subject, jwtProperties.accessTokenExpiration());
     }
 
     public String generateToken(final SecurityPrincipal principal, final Map<String, Object> extraClaims) {
@@ -191,7 +191,7 @@ public class JwtService {
                 .header().keyId(keyId).and()
                 .claims(claims)
                 .subject(subject)
-                .issuer(jwtProperties.getIssuer())
+                .issuer(jwtProperties.issuer())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusMillis(expiration)))
                 .signWith(privateKey, Jwts.SIG.RS256)
@@ -230,8 +230,8 @@ public class JwtService {
                     }
                 });
 
-        if (StringUtils.hasText(jwtProperties.getIssuer())) {
-            builder.requireIssuer(jwtProperties.getIssuer());
+        if (StringUtils.hasText(jwtProperties.issuer())) {
+            builder.requireIssuer(jwtProperties.issuer());
         }
         return builder.build();
     }
@@ -277,9 +277,9 @@ public class JwtService {
 
     private void validateConfiguration() {
         int keySources = 0;
-        if (StringUtils.hasText(jwtProperties.getPrivateKey())) keySources++;
-        if (StringUtils.hasText(jwtProperties.getPublicKey())) keySources++;
-        if (StringUtils.hasText(jwtProperties.getJwksUri())) keySources++;
+        if (StringUtils.hasText(jwtProperties.privateKey())) keySources++;
+        if (StringUtils.hasText(jwtProperties.publicKey())) keySources++;
+        if (StringUtils.hasText(jwtProperties.jwksUri())) keySources++;
 
         if (keySources != 1) {
             throw new IllegalStateException(

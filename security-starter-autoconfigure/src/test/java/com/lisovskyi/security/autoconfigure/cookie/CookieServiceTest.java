@@ -1,5 +1,6 @@
 package com.lisovskyi.security.autoconfigure.cookie;
 
+import com.lisovskyi.security.autoconfigure.TestProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -17,7 +18,7 @@ class CookieServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        properties = new CookieProperties();
+        properties = TestProperties.cookie();
         cookieService = new CookieService(properties);
 
         // @Value("${server.servlet.context-path:}") is only resolved when the bean is created
@@ -34,8 +35,8 @@ class CookieServiceTest {
         cookieService.setAccessTokenCookie(response, "token-value");
 
         String header = response.getHeader("Set-Cookie");
-        assertThat(header).contains(properties.getAccessTokenName() + "=token-value");
-        assertThat(header).contains("Path=" + properties.getAccessTokenPath());
+        assertThat(header).contains(properties.accessTokenName() + "=token-value");
+        assertThat(header).contains("Path=" + properties.accessTokenPath());
         assertThat(header).contains("HttpOnly");
         assertThat(header).contains("Secure");
     }
@@ -47,7 +48,7 @@ class CookieServiceTest {
         cookieService.clearAccessTokenCookie(response);
 
         String header = response.getHeader("Set-Cookie");
-        assertThat(header).contains(properties.getAccessTokenName() + "=");
+        assertThat(header).contains(properties.accessTokenName() + "=");
         assertThat(header).contains("Max-Age=0");
     }
 
@@ -58,14 +59,14 @@ class CookieServiceTest {
         cookieService.setRefreshTokenCookie(response, "refresh-value");
 
         String header = response.getHeader("Set-Cookie");
-        assertThat(header).contains(properties.getRefreshTokenName() + "=refresh-value");
-        assertThat(header).contains("Path=" + properties.getRefreshTokenPath());
+        assertThat(header).contains(properties.refreshTokenName() + "=refresh-value");
+        assertThat(header).contains("Path=" + properties.refreshTokenPath());
     }
 
     @Test
     void getAccessTokenCookieReadsBackAPreviouslySetCookie() {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setCookies(new jakarta.servlet.http.Cookie(properties.getAccessTokenName(), "abc123"));
+        request.setCookies(new jakarta.servlet.http.Cookie(properties.accessTokenName(), "abc123"));
 
         Optional<String> value = cookieService.getAccessTokenCookie(request);
 

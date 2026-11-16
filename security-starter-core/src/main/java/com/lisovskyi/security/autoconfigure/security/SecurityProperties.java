@@ -1,15 +1,33 @@
 package com.lisovskyi.security.autoconfigure.security;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+import org.springframework.validation.annotation.Validated;
 
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+@Validated
 @ConfigurationProperties(prefix = "app.security")
-public class SecurityProperties {
+public record SecurityProperties(
 
+        @DefaultValue("*") List<String> allowedOrigins,
+
+        @DefaultValue({"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}) List<String> allowedMethods,
+
+        @DefaultValue("*") List<String> allowedHeaders,
+
+        List<String> publicPaths,
+
+        @DefaultValue("true") boolean includeDefaultPublicPaths,
+
+        @DefaultValue("false") boolean allowCredentials,
+
+        @DefaultValue @Valid ArgonProperties argon
+) {
     private static final List<String> DEFAULT_PUBLIC_PATHS = List.of(
             "/auth/**",
             "/error/**",
@@ -18,55 +36,27 @@ public class SecurityProperties {
             "/.well-known/jwks.json"
     );
 
-    private List<String> allowedOrigins = List.of("*");
-    private List<String> allowedMethods = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
-    private List<String> allowedHeaders = List.of("*");
-
-    private List<String> publicPaths = new ArrayList<>();
-    private boolean includeDefaultPublicPaths = true;
-    private boolean allowCredentials = false;
-    
-    /**
-     * Strength (log rounds) to use for BCryptPasswordEncoder.
-     * If not set or set to -1, the default value (10) will be used.
-     * Must be between 4 and 31.
-     */
-    private Integer bcryptStrength;
-
-    public List<String> getPublicPaths() {
-        Set<String> combined = new LinkedHashSet<>();
-        if (includeDefaultPublicPaths) {
-            combined.addAll(DEFAULT_PUBLIC_PATHS);
-        }
-        if (publicPaths != null) {
-            combined.addAll(publicPaths);
-        }
-        return new ArrayList<>(combined);
+    public SecurityProperties {
+        publicPaths = mergePublicPaths(includeDefaultPublicPaths, publicPaths);
     }
 
-    public List<String> getAllowedOrigins() { return allowedOrigins; }
+    private static List<String> mergePublicPaths(boolean includeDefaults, List<String> custom) {
+        Set<String> combined = new LinkedHashSet<>();
+        if (includeDefaults) {
+            combined.addAll(DEFAULT_PUBLIC_PATHS);
+        }
+        if (custom != null) {
+            combined.addAll(custom);
+        }
 
-    public void setAllowedOrigins(List<String> allowedOrigins) { this.allowedOrigins = allowedOrigins; }
+        return List.copyOf(combined);
+    }
 
-    public List<String> getAllowedMethods() { return allowedMethods; }
-
-    public void setAllowedMethods(List<String> allowedMethods) { this.allowedMethods = allowedMethods; }
-
-    public List<String> getAllowedHeaders() { return allowedHeaders; }
-
-    public void setAllowedHeaders(List<String> allowedHeaders) { this.allowedHeaders = allowedHeaders; }
-
-    public void setPublicPaths(List<String> publicPaths) { this.publicPaths = publicPaths; }
-
-    public boolean isIncludeDefaultPublicPaths() { return includeDefaultPublicPaths; }
-
-    public void setIncludeDefaultPublicPaths(boolean includeDefaultPublicPaths) { this.includeDefaultPublicPaths = includeDefaultPublicPaths; }
-
-    public boolean isAllowCredentials() { return allowCredentials; }
-
-    public void setAllowCredentials(boolean allowCredentials) { this.allowCredentials = allowCredentials; }
-
-    public Integer getBcryptStrength() { return bcryptStrength; }
-
-    public void setBcryptStrength(Integer bcryptStrength) { this.bcryptStrength = bcryptStrength; }
+    public record ArgonProperties(
+            @DefaultValue("16") @Positive int saltLength,
+            @DefaultValue("32") @Positive int hashLength,
+            @DefaultValue("1") @Positive int parallelism,
+            @DefaultValue("19456") @Positive int memory,
+            @DefaultValue("2") @Positive int iterations
+    ) {}
 }

@@ -1,5 +1,6 @@
 package com.lisovskyi.security.autoconfigure.security.jwt;
 
+import com.lisovskyi.security.autoconfigure.TestProperties;
 import com.lisovskyi.security.autoconfigure.security.SecurityPrincipal;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -37,12 +39,14 @@ class JwtServiceTest {
     }
 
     private JwtProperties propertiesFor(String privateKey, String previousPrivateKey) {
-        JwtProperties props = new JwtProperties();
-        props.setPrivateKey(privateKey);
-        props.setPreviousPrivateKey(previousPrivateKey);
-        props.setIssuer("rotation-test");
-        props.setAccessTokenExpiration(900_000L);
-        return props;
+        Map<String, String> source = new HashMap<>();
+        source.put("app.jwt.private-key", privateKey);
+        if (previousPrivateKey != null) {
+            source.put("app.jwt.previous-private-key", previousPrivateKey);
+        }
+        source.put("app.jwt.issuer", "rotation-test");
+        source.put("app.jwt.access-token-expiration", "900000");
+        return TestProperties.jwt(source);
     }
 
     private SecurityPrincipal testPrincipal() {
@@ -151,20 +155,18 @@ class JwtServiceTest {
         String token = issuer.generateToken(testPrincipal(), Map.of());
 
         // Validator has public key only
-        JwtProperties validatorProps = new JwtProperties();
-        validatorProps.setPublicKey(deriveBase64PublicKey(keyA));
-        validatorProps.setIssuer("rotation-test");
-        JwtService validator = new JwtService(validatorProps);
+        JwtService validator = new JwtService(TestProperties.jwt(Map.of(
+                "app.jwt.public-key", deriveBase64PublicKey(keyA),
+                "app.jwt.issuer", "rotation-test")));
 
         assertThat(validator.isTokenValid(token)).isTrue();
     }
 
     @Test
     void validator_withPublicKeyOnly_cannotGenerateTokens() throws Exception {
-        JwtProperties validatorProps = new JwtProperties();
-        validatorProps.setPublicKey(deriveBase64PublicKey(keyA));
-        validatorProps.setIssuer("rotation-test");
-        JwtService validator = new JwtService(validatorProps);
+        JwtService validator = new JwtService(TestProperties.jwt(Map.of(
+                "app.jwt.public-key", deriveBase64PublicKey(keyA),
+                "app.jwt.issuer", "rotation-test")));
 
         org.junit.jupiter.api.Assertions.assertThrows(UnsupportedOperationException.class, () -> {
             validator.generateToken(testPrincipal(), Map.of());
@@ -175,10 +177,10 @@ class JwtServiceTest {
 
     @Test
     void configuration_withMultipleKeys_throwsException() throws Exception {
-        JwtProperties invalidProps = new JwtProperties();
-        invalidProps.setPrivateKey(keyA);
-        invalidProps.setPublicKey(deriveBase64PublicKey(keyA));
-        
+        JwtProperties invalidProps = TestProperties.jwt(Map.of(
+                "app.jwt.private-key", keyA,
+                "app.jwt.public-key", deriveBase64PublicKey(keyA)));
+
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> {
             new JwtService(invalidProps);
         });
@@ -186,8 +188,8 @@ class JwtServiceTest {
 
     @Test
     void configuration_withNoKeys_throwsException() {
-        JwtProperties invalidProps = new JwtProperties();
-        
+        JwtProperties invalidProps = TestProperties.jwt(Map.of());
+
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> {
             new JwtService(invalidProps);
         });

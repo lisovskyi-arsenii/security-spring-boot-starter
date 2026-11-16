@@ -19,6 +19,7 @@ dependencies {
     api(libs.caffeine)
     implementation(libs.checker.qual)
     implementation(libs.spring.security.oauth2.jose)
+    implementation(libs.bouncycastle.bcprov)
 
     runtimeOnly(libs.jjwt.impl)
     runtimeOnly(libs.jjwt.jackson)

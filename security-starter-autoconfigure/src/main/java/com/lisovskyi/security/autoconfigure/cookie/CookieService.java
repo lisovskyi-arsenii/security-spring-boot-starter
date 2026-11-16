@@ -23,29 +23,29 @@ public class CookieService {
     private String contextPath;
 
     public Optional<String> getAccessTokenCookie(@NonNull final HttpServletRequest request) {
-        return getCookieValue(request, cookieProperties.getAccessTokenName());
+        return getCookieValue(request, cookieProperties.accessTokenName());
     }
 
     public Optional<String> getRefreshTokenCookie(@NonNull final HttpServletRequest request) {
-        return getCookieValue(request, cookieProperties.getRefreshTokenName());
+        return getCookieValue(request, cookieProperties.refreshTokenName());
     }
 
     public void setAccessTokenCookie(@NonNull final HttpServletResponse response, final String accessToken) {
-        String path = buildFullPath(cookieProperties.getAccessTokenPath());
+        String path = buildFullPath(cookieProperties.accessTokenPath());
         buildCookie(
                 response,
-                cookieProperties.getAccessTokenName(),
+                cookieProperties.accessTokenName(),
                 accessToken,
-                cookieProperties.getAccessTokenMaxAge(),
+                cookieProperties.accessTokenMaxAge(),
                 path
         );
     }
 
     public void clearAccessTokenCookie(@NonNull final HttpServletResponse response) {
-        final String path = buildFullPath(cookieProperties.getAccessTokenPath());
+        final String path = buildFullPath(cookieProperties.accessTokenPath());
         buildCookie(
                 response,
-                cookieProperties.getAccessTokenName(),
+                cookieProperties.accessTokenName(),
                 "",
                 0,
                 path
@@ -53,23 +53,23 @@ public class CookieService {
     }
 
     public void setRefreshTokenCookie(@NonNull final HttpServletResponse response, final String refreshToken) {
-        final String fullPath = buildFullPath(cookieProperties.getRefreshTokenPath());
+        final String fullPath = buildFullPath(cookieProperties.refreshTokenPath());
 
         buildCookie(
                 response,
-                cookieProperties.getRefreshTokenName(),
+                cookieProperties.refreshTokenName(),
                 refreshToken,
-                cookieProperties.getRefreshTokenMaxAge(),
+                cookieProperties.refreshTokenMaxAge(),
                 fullPath
         );
     }
 
     public void clearRefreshTokenCookie(@NonNull final HttpServletResponse response) {
-        final String fullPath = buildFullPath(cookieProperties.getRefreshTokenPath());
+        final String fullPath = buildFullPath(cookieProperties.refreshTokenPath());
 
         buildCookie(
                 response,
-                cookieProperties.getRefreshTokenName(),
+                cookieProperties.refreshTokenName(),
                 "",
                 0,
                 fullPath
@@ -85,8 +85,8 @@ public class CookieService {
     ) {
         ResponseCookie cookie = ResponseCookie.from(name, value)
                 .httpOnly(true)
-                .secure(cookieProperties.isSecure())
-                .sameSite(cookieProperties.getSameSite())
+                .secure(cookieProperties.secure())
+                .sameSite(cookieProperties.sameSite())
                 .path(path)
                 .maxAge(maxAge)
                 .build();

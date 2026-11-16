@@ -1,51 +1,33 @@
 package com.lisovskyi.security.autoconfigure.security.jwt;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
+/**
+ * Configuration for {@code app.jwt.*}. Exactly one of {@code privateKey}, {@code publicKey}
+ * or {@code jwksUri} must be set (enforced by {@code JwtService}).
+ *
+ * @param privateKey             Base64 PKCS#8 RSA private key; the service issues and verifies tokens
+ * @param previousPrivateKey     previous private key, kept only to verify tokens during key rotation
+ * @param publicKey              Base64 X.509 RSA public key; the service only verifies tokens
+ * @param previousPublicKey      previous public key, used during key rotation in verify-only mode
+ * @param jwksUri                JWKS endpoint of an external issuer; the service only verifies tokens
+ * @param accessTokenExpiration  access token lifetime in milliseconds (default 15 minutes)
+ * @param refreshTokenExpiration refresh token lifetime in milliseconds (default 7 days)
+ * @param issuer                 required {@code iss} claim; also written into issued tokens
+ */
 @ConfigurationProperties(prefix = "app.jwt")
-public class JwtProperties {
-    private String privateKey;
-    private String previousPrivateKey;
+public record JwtProperties(
+        String privateKey,
+        String previousPrivateKey,
 
-    private String publicKey;
-    private String previousPublicKey;
+        String publicKey,
+        String previousPublicKey,
 
-    private String jwksUri;
+        String jwksUri,
 
-    private long accessTokenExpiration = 900000; // 15 mins
-    private long refreshTokenExpiration = 604800000; // 7 days
+        @DefaultValue("900000") long accessTokenExpiration,
+        @DefaultValue("604800000") long refreshTokenExpiration,
 
-    private String issuer = "lisovskyi-security-service";
-
-    public String getPrivateKey() { return privateKey; }
-
-    public void setPrivateKey(String privateKey) { this.privateKey = privateKey; }
-
-    public String getPreviousPrivateKey() { return previousPrivateKey; }
-
-    public void setPreviousPrivateKey(String previousPrivateKey) { this.previousPrivateKey = previousPrivateKey; }
-
-    public String getPublicKey() { return publicKey; }
-
-    public void setPublicKey(String publicKey) { this.publicKey = publicKey; }
-
-    public String getPreviousPublicKey() { return previousPublicKey; }
-
-    public void setPreviousPublicKey(String previousPublicKey) { this.previousPublicKey = previousPublicKey; }
-
-    public String getJwksUri() { return jwksUri; }
-
-    public void setJwksUri(String jwksUri) { this.jwksUri = jwksUri; }
-
-    public long getAccessTokenExpiration() { return accessTokenExpiration; }
-
-    public void setAccessTokenExpiration(long accessTokenExpiration) { this.accessTokenExpiration = accessTokenExpiration; }
-
-    public long getRefreshTokenExpiration() { return refreshTokenExpiration; }
-
-    public void setRefreshTokenExpiration(long refreshTokenExpiration) { this.refreshTokenExpiration = refreshTokenExpiration; }
-
-    public String getIssuer() { return issuer; }
-
-    public void setIssuer(String issuer) { this.issuer = issuer; }
-}
+        @DefaultValue("lisovskyi-security-service") String issuer
+) {}
