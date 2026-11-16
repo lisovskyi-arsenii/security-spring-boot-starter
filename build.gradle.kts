@@ -21,6 +21,24 @@ subprojects {
     tasks.withType<JavaCompile>().configureEach {
         options.release.set(17)
     }
+
+    // Coverage report after every test run: build/reports/jacoco/test/html/index.html
+    plugins.apply("jacoco")
+
+    configure<JacocoPluginExtension> {
+        toolVersion = "0.8.16"
+    }
+
+    tasks.withType<Test>().configureEach {
+        finalizedBy(tasks.named("jacocoTestReport"))
+    }
+
+    tasks.withType<JacocoReport>().configureEach {
+        reports {
+            xml.required.set(true)
+            html.required.set(true)
+        }
+    }
 }
 
 dependencyManagement {

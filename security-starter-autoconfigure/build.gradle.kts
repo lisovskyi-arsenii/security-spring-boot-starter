@@ -38,6 +38,8 @@ dependencies {
     testImplementation(libs.spring.test)
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.spring.boot.starter.data.redis)
+    testImplementation(libs.testcontainers)
+    testImplementation(libs.testcontainers.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
