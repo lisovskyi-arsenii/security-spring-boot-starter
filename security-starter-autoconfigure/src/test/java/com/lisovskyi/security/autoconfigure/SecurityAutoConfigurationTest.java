@@ -1,6 +1,9 @@
 package com.lisovskyi.security.autoconfigure;
 
+import com.lisovskyi.security.autoconfigure.cookie.CsrfCookieFilter;
+import com.lisovskyi.security.autoconfigure.security.UserByIdDetailsService;
 import com.lisovskyi.security.autoconfigure.security.jwt.InMemoryJwtBlacklistService;
+import com.lisovskyi.security.autoconfigure.security.jwt.JwtAuthFilter;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwksController;
 import com.lisovskyi.security.autoconfigure.security.jwt.JwtBlacklistService;
 import com.lisovskyi.security.autoconfigure.security.jwt.RedisJwtBlacklistService;
@@ -36,11 +39,37 @@ class SecurityAutoConfigurationTest {
         publicKey = Base64.getEncoder().encodeToString(pair.getPublic().getEncoded());
     }
 
-    private WebApplicationContextRunner runner() {
+    private WebApplicationContextRunner runnerWithoutUserService() {
         return new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(SecurityAutoConfiguration.class))
                 .withBean("handlerExceptionResolver", HandlerExceptionResolver.class,
                         () -> (request, response, handler, ex) -> null);
+    }
+
+    private WebApplicationContextRunner runner() {
+        return runnerWithoutUserService()
+                .withBean(UserByIdDetailsService.class, () -> id -> null);
+    }
+
+    // ---- UserByIdDetailsService is mandatory ----------------------------------------
+
+    @Test
+    void refusesToStartWithoutAUserByIdDetailsService() {
+        runnerWithoutUserService().withPropertyValues("app.jwt.public-key=" + publicKey)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("UserByIdDetailsService");
+                });
+    }
+
+    @Test
+    void createsTheJwtAuthFilterWhenAUserByIdDetailsServiceExists() {
+        runner().withPropertyValues("app.jwt.public-key=" + publicKey)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(JwtAuthFilter.class);
+                });
     }
 
     /** A template that never touches a real server, so no Redis instance is needed. */

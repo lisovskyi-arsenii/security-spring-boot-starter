@@ -94,9 +94,13 @@ public class SecurityAutoConfiguration {
         return new InMemoryJwtBlacklistService();
     }
 
+    /**
+     * {@code UserByIdDetailsService} is a required dependency on purpose: without it no request
+     * could ever be authenticated, so the application must refuse to start (Spring reports the
+     * missing bean) rather than run with JWT authentication silently switched off.
+     */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnBean(UserByIdDetailsService.class)
     public JwtAuthFilter jwtAuthFilter(
             final JwtService jwtService,
             final CookieService cookieService,
