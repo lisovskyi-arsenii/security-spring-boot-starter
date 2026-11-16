@@ -442,6 +442,39 @@ Version 2.0.0 contains breaking changes:
 
 ---
 
+## Releasing
+
+Releases go to Maven Central from GitHub Actions ([`release.yml`](.github/workflows/release.yml)); nothing is published from a laptop.
+
+### One-time setup
+
+1. **Namespace.** Verify `io.github.lisovskyi-arsenii` in the [Central Portal](https://central.sonatype.com) and generate a user token (*Account → Generate User Token*).
+2. **PGP key.** Create a signing key, publish its **public** part to a keyserver (for example `keys.openpgp.org`; Central checks signatures against it) and export the **private** part:
+
+   ```bash
+   gpg --armor --export-secret-keys <KEY_ID>
+   ```
+3. **Environment.** In the repository open *Settings → Environments*, create `maven-central`, add yourself as a required reviewer, under *Deployment branches and tags* allow only the tag pattern `v*`, and store these four secrets **in that environment**:
+
+   | Secret | Value |
+   |---|---|
+   | `MAVEN_CENTRAL_USERNAME` | the Central Portal token's username |
+   | `MAVEN_CENTRAL_PASSWORD` | the Central Portal token's password |
+   | `SIGNING_IN_MEMORY_KEY` | the armored private key from above |
+   | `SIGNING_IN_MEMORY_KEY_PASSWORD` | the key's passphrase (empty if it has none) |
+
+### Making a release
+
+1. Set `version` in `gradle.properties` (no `-SNAPSHOT`) and merge it to `main`.
+2. Tag and push: `git tag v2.0.0 && git push origin v2.0.0`.
+3. Approve the run in the `maven-central` environment.
+
+The workflow refuses to continue unless the tag equals the version in `gradle.properties` and points at a commit on `main`, then runs the whole test suite, checks that the secrets exist, and uploads the signed artifacts. By default you confirm the release by hand in the Central Portal; set the repository variable `MAVEN_CENTRAL_AUTO_RELEASE` to `true` to release automatically as well. **A published version cannot be deleted or replaced** — a mistake means a new version.
+
+To try the publishing part without credentials, `./gradlew publishToMavenLocal` builds and installs everything into your local Maven repository (unsigned unless a signing key is configured).
+
+---
+
 ## Contributing
 
 Contributions are welcome!
