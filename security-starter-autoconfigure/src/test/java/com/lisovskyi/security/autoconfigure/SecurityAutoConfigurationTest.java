@@ -10,6 +10,9 @@ import com.lisovskyi.security.autoconfigure.security.jwt.RedisJwtBlacklistServic
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.web.servlet.ServletContextInitializer;
+import org.springframework.boot.web.servlet.ServletContextInitializerBeans;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -17,7 +20,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -153,6 +158,30 @@ class SecurityAutoConfigurationTest {
                 .withBean(StringRedisTemplate.class, SecurityAutoConfigurationTest::offlineRedisTemplate)
                 .withBean("customBlacklist", JwtBlacklistService.class, () -> custom)
                 .run(context -> assertThat(context.getBean(JwtBlacklistService.class)).isSameAs(custom));
+    }
+
+    // ---- filters live in the security chain only -----------------------------------------
+
+    @Test
+    void ourFiltersAreNotAlsoRegisteredWithTheServletContainer() {
+        runner().withPropertyValues("app.jwt.public-key=" + publicKey)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+
+                    // This is the list Spring Boot turns into servlet filters at startup.
+                    List<FilterRegistrationBean<?>> enabledForTheContainer = new ArrayList<>();
+                    for (ServletContextInitializer initializer :
+                            new ServletContextInitializerBeans(context.getSourceApplicationContext().getBeanFactory())) {
+                        if (initializer instanceof FilterRegistrationBean<?> registration && registration.isEnabled()) {
+                            enabledForTheContainer.add(registration);
+                        }
+                    }
+
+                    List<Class<?>> filterTypes = enabledForTheContainer.stream()
+                            .<Class<?>>map(registration -> registration.getFilter().getClass())
+                            .toList();
+                    assertThat(filterTypes).doesNotContain(JwtAuthFilter.class, CsrfCookieFilter.class);
+                });
     }
 
     // ---- switch ---------------------------------------------------------------------

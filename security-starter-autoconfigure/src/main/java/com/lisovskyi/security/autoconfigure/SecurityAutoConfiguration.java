@@ -7,10 +7,12 @@ import com.lisovskyi.security.autoconfigure.security.SecurityProperties;
 import com.lisovskyi.security.autoconfigure.security.UserByIdDetailsService;
 import com.lisovskyi.security.autoconfigure.security.jwt.*;
 import com.lisovskyi.security.autoconfigure.cookie.CookieService;
+import jakarta.servlet.Filter;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
 import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -115,5 +117,27 @@ public class SecurityAutoConfiguration {
     @ConditionalOnMissingBean
     public CsrfCookieFilter csrfCookieFilter() {
         return new CsrfCookieFilter();
+    }
+
+    /**
+     * Spring Boot registers every {@code Filter} bean with the servlet container as well. These
+     * two already run inside the Spring Security chain, so a second, container-level registration
+     * would run them on requests the chain never covers (for instance paths handled by another
+     * {@code SecurityFilterChain}). A disabled registration tells Boot to leave them out.
+     */
+    @Bean
+    public FilterRegistrationBean<JwtAuthFilter> jwtAuthFilterRegistration(final JwtAuthFilter jwtAuthFilter) {
+        return notRegisteredWithTheServletContainer(jwtAuthFilter);
+    }
+
+    @Bean
+    public FilterRegistrationBean<CsrfCookieFilter> csrfCookieFilterRegistration(final CsrfCookieFilter csrfCookieFilter) {
+        return notRegisteredWithTheServletContainer(csrfCookieFilter);
+    }
+
+    private static <T extends Filter> FilterRegistrationBean<T> notRegisteredWithTheServletContainer(final T filter) {
+        FilterRegistrationBean<T> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 }
