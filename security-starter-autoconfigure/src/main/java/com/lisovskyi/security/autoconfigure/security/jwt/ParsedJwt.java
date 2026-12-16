@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * A token whose signature, expiry and issuer have already been verified, so callers can read
@@ -37,7 +38,10 @@ public record ParsedJwt(
                 springJwt.getSubject(),
                 springJwt.getId(),
                 springJwt.getExpiresAt(),
-                Map.copyOf(springJwt.getClaims())
+                // A claim may be present with a null value, which Map.copyOf rejects.
+                springJwt.getClaims().entrySet().stream()
+                        .filter(claim -> claim.getValue() != null)
+                        .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue))
         );
     }
 }

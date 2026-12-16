@@ -5,6 +5,7 @@ import com.lisovskyi.security.autoconfigure.security.SecurityPrincipal;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -253,5 +254,33 @@ class JwtServiceTest {
         java.security.spec.RSAPublicKeySpec pubSpec = new java.security.spec.RSAPublicKeySpec(privKey.getModulus(), privKey.getPublicExponent());
         java.security.PublicKey pubKey = kf.generatePublic(pubSpec);
         return java.util.Base64.getEncoder().encodeToString(pubKey.getEncoded());
+    }
+
+    @Test
+    void twoTokensForTheSameSubjectAreNeverIdentical() {
+        // Otherwise revoking one of them on logout revokes the other one too.
+        JwtService service = new JwtService(propertiesFor(keyA, null));
+
+        assertThat(service.generateToken("1", Map.of())).isNotEqualTo(service.generateToken("1", Map.of()));
+    }
+
+    @Test
+    void anIdGivenByTheCallerIsKept() {
+        JwtService service = new JwtService(propertiesFor(keyA, null));
+
+        String token = service.generateToken("1", Map.of("jti", "my-id"));
+
+        assertThat(service.parseJwtToken(token)).get().extracting(ParsedJwt::jti).isEqualTo("my-id");
+    }
+
+    @Test
+    void aClaimWithoutAValueDoesNotBreakParsing() {
+        Jwt jwt = Jwt.withTokenValue("token")
+                .header("alg", "RS256")
+                .claim("sub", "1")
+                .claim("nothing", null)
+                .build();
+
+        assertThat(ParsedJwt.from("token", jwt).claims()).containsEntry("sub", "1").doesNotContainKey("nothing");
     }
 }

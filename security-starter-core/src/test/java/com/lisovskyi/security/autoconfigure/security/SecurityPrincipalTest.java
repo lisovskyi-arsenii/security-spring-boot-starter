@@ -3,6 +3,8 @@ package com.lisovskyi.security.autoconfigure.security;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.core.GrantedAuthority;
 
 import java.util.Collection;
@@ -56,5 +58,12 @@ class SecurityPrincipalTest {
     @Test
     void producesExactlyOneAuthority() {
         assertThat(principalWithRole("USER").getAuthorities()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void aPrincipalWithoutARoleHasNoAuthorities(String role) {
+        assertThat(principalWithRole(role).getAuthorities()).isEmpty();
     }
 }

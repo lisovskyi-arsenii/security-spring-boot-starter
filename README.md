@@ -3,7 +3,7 @@
 ![Java](https://img.shields.io/badge/Java-17%2B-orange?logo=openjdk)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen?logo=springboot)
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-BOM--managed-brightgreen?logo=springsecurity)
-![Version](https://img.shields.io/badge/version-2.0.0-blue)
+![Version](https://img.shields.io/badge/version-2.1.0-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 [![CI](https://github.com/lisovskyi-arsenii/security-spring-boot-starter/actions/workflows/ci.yml/badge.svg)](https://github.com/lisovskyi-arsenii/security-spring-boot-starter/actions/workflows/ci.yml)
 
@@ -134,7 +134,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.lisovskyi-arsenii:lisovskyi-security-starter:2.0.0")
+    implementation("io.github.lisovskyi-arsenii:lisovskyi-security-starter:2.1.0")
 }
 ```
 
@@ -146,7 +146,7 @@ dependencies {
   <dependency>
     <groupId>io.github.lisovskyi-arsenii</groupId>
     <artifactId>lisovskyi-security-starter</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.0</version>
   </dependency>
 </dependencies>
 ```
@@ -159,7 +159,7 @@ To build and test a change locally without waiting on a Central release, publish
 
 then add `mavenLocal()` to `repositories { }` in the consumer project.
 
-> **Note:** If you only need the public API types (interfaces, annotations, properties) without the auto-configuration, depend on `io.github.lisovskyi-arsenii:security-starter-core:2.0.0` instead.
+> **Note:** If you only need the public API types (interfaces, annotations, properties) without the auto-configuration, depend on `io.github.lisovskyi-arsenii:security-starter-core:2.1.0` instead.
 
 ### Optional: Redis-backed token blacklist
 
@@ -387,6 +387,16 @@ app:
 - `["OWNER", "ADMIN"]` becomes `ROLE_OWNER`, `ROLE_ADMIN`; a value that already starts with `ROLE_` is kept as is.
 - A missing claim, a claim that is not a list, and blank/null entries grant nothing (they never fail the request).
 - Off by default, so existing services behave exactly as before.
+
+---
+
+## Changes in 2.1
+
+- **GraalVM native image:** the starter registers the runtime hints for jjwt and for the in-memory blacklist, so the application starts without hints of its own.
+- A principal that is disabled, locked or expired (`isEnabled()`, `isAccountNonLocked()`, `isAccountNonExpired()`, `isCredentialsNonExpired()`) is no longer authenticated by a JWT issued earlier.
+- `SecurityPrincipal.getAuthorities()` returns nothing for a `null` or blank role instead of `ROLE_null`.
+- Every issued token has a `jti` (yours is kept if you pass one). Before, two tokens for the same subject issued within one second were identical, so revoking one revoked both.
+- A claim with a `null` value no longer fails parsing in `jwks-uri` mode.
 
 ---
 

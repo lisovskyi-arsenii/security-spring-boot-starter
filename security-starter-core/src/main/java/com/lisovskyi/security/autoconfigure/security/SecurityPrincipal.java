@@ -30,7 +30,10 @@ public interface SecurityPrincipal extends UserDetails {
     @Override
     default @NonNull Collection<? extends GrantedAuthority> getAuthorities() {
         String role = getRole();
-        String authority = (role != null && role.startsWith("ROLE_")) ? role : "ROLE_" + role;
+        if (role == null || role.isBlank()) {
+            return List.of();
+        }
+        String authority = role.startsWith("ROLE_") ? role : "ROLE_" + role;
         return List.of(new SimpleGrantedAuthority(authority));
     }
 }
