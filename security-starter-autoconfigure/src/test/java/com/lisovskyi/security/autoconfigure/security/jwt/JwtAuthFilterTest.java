@@ -12,6 +12,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -272,5 +274,63 @@ class JwtAuthFilterTest {
                 }))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("redis is down");
+    }
+
+    @ParameterizedTest
+    @EnumSource(AccountFlag.class)
+    void aPrincipalWithAFailedAccountCheckIsNotAuthenticated(AccountFlag failed) throws Exception {
+        request.addHeader("Authorization", "Bearer " + jwtService.generateToken("7", Map.of()));
+
+        filter(id -> principalFailing(failed), blacklist, handlingResolver())
+                .doFilter(request, response, (req, res) -> { });
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(resolved).isEmpty();
+    }
+
+    enum AccountFlag {DISABLED, LOCKED, EXPIRED, CREDENTIALS_EXPIRED}
+
+    private static SecurityPrincipal principalFailing(AccountFlag failed) {
+        return new SecurityPrincipal() {
+            @Override
+            public Long getId() {
+                return 7L;
+            }
+
+            @Override
+            public String getRole() {
+                return "USER";
+            }
+
+            @Override
+            public String getPassword() {
+                return null;
+            }
+
+            @Override
+            public @NonNull String getUsername() {
+                return "user";
+            }
+
+            @Override
+            public boolean isEnabled() {
+                return failed != AccountFlag.DISABLED;
+            }
+
+            @Override
+            public boolean isAccountNonLocked() {
+                return failed != AccountFlag.LOCKED;
+            }
+
+            @Override
+            public boolean isAccountNonExpired() {
+                return failed != AccountFlag.EXPIRED;
+            }
+
+            @Override
+            public boolean isCredentialsNonExpired() {
+                return failed != AccountFlag.CREDENTIALS_EXPIRED;
+            }
+        };
     }
 }

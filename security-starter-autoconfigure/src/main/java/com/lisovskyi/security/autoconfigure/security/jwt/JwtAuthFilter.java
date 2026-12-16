@@ -151,6 +151,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             final long userId = Long.parseLong(subject);
             final UserDetails userDetails = userDetailsService.loadUserById(userId);
 
+            // The same account checks Spring Security applies on a password login: a token issued
+            // before the account was blocked must stop working.
+            if (!isUsable(userDetails)) {
+                logger.debug("Ignoring a JWT of a disabled, locked or expired account");
+                return;
+            }
+
             // The principal only knows what loadUserById(userId) could tell it. A service without a
             // user table has no role to give it, so optionally take the roles from the token itself.
             Collection<? extends GrantedAuthority> authorities = userDetails.getAuthorities();
@@ -170,5 +177,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             logger.warn("Security load failed: " + e.getMessage());
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private static boolean isUsable(@NonNull final UserDetails user) {
+        return user.isEnabled()
+                && user.isAccountNonLocked()
+                && user.isAccountNonExpired()
+                && user.isCredentialsNonExpired();
     }
 }

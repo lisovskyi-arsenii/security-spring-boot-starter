@@ -27,6 +27,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 
 public class JwtService {
@@ -186,6 +187,9 @@ public class JwtService {
         }
         Map<String, Object> claims = (extraClaims != null) ? new HashMap<>(extraClaims) : new HashMap<>();
         claims.put("id", subject);
+        // Without an id of its own, two tokens issued for the same subject within one second are
+        // identical, and blacklisting one of them would revoke the other as well.
+        claims.putIfAbsent(Claims.ID, UUID.randomUUID().toString());
         return generateToken(claims, subject, jwtProperties.accessTokenExpiration());
     }
 
